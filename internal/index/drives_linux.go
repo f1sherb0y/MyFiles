@@ -32,9 +32,10 @@ import (
 // staleAfter is how old an index may be before its drive is read again.
 // Nothing tells of all that changes on a drive here: only some of its
 // folders are listened to (see watch_linux.go). Reading a drive of some
-// millions of files takes seconds once the system has its folders in
-// memory, and a minute or more when it has not, so it is done every
-// couple of hours rather than every few minutes.
+// millions of files takes seconds while the system has its folders in
+// memory, which it has of small drives only (see cache_linux.go), and
+// up to a minute or more when it has not, so it is done every couple of
+// hours rather than every few minutes.
 const staleAfter = 2 * time.Hour
 
 // mountsFor is how long the list of what is mounted is trusted: a search

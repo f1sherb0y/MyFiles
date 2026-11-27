@@ -1178,6 +1178,9 @@ func (d *drive) read(ctx context.Context, j follower) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+	// Through the making of the index too, whose file is written by the
+	// same memory.
+	defer keepCaches()()
 	start := time.Now()
 	var meta Meta
 	if j != nil {

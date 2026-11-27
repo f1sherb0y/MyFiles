@@ -118,6 +118,9 @@ func Walk(ctx context.Context, root string, opts WalkOptions) ([]*Scan, uint64, 
 	if err != nil {
 		return nil, 0, err
 	}
+	// What the kernel keeps of the files asked about is kept within
+	// bounds while they are.
+	defer keepCaches()()
 	w := &walker{ctx: ctx, opts: opts}
 	if st.Mask&unix.STATX_MNT_ID != 0 {
 		w.mount, w.byMount = st.Mnt_id, true
@@ -235,6 +238,9 @@ func (w *walker) list(job walkJob, s *Scan, buf []byte, ids *numbers, kids []wal
 	var st unix.Statx_t
 	folder := hashString(job.path)
 	for {
+		// Not while the kernel holds more of the files asked about than
+		// it may for the program.
+		cacheRoom()
 		n, err := unix.Getdents(fd, buf)
 		if err == unix.EINTR {
 			continue
