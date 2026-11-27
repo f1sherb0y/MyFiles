@@ -16,6 +16,7 @@ import (
 
 	"myfiles/cmd/myfiles/locales"
 	"myfiles/internal/config"
+	"myfiles/internal/fsys"
 	"myfiles/internal/index"
 	"myfiles/internal/shell"
 )
@@ -108,7 +109,7 @@ func TestSearchQueries(t *testing.T) {
 		{"report :.pdf", []string{"docs/old/report-2019.pdf", "docs/report-final.pdf"}},
 		{"report :F", []string{"src/report"}},
 		{"report !final :@doc", []string{"report.txt", "docs/old/report-2019.pdf"}},
-		{`docs\report`, []string{"docs/old/report-2019.pdf", "docs/report-final.pdf"}},
+		{"docs" + string(fsys.Sep) + "report", []string{"docs/old/report-2019.pdf", "docs/report-final.pdf"}},
 		{"index report", []string{"src/report/index.html"}},
 		{"^report.txt$", []string{"report.txt"}},
 		{"photo | notes", []string{"notes.md", "docs/old/photo.jpg"}},

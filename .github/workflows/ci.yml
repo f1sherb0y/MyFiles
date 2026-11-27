@@ -39,3 +39,33 @@ jobs:
             bin/dist/windows-amd64/myfiles-setup-*.exe
             bin/dist/windows-amd64/MyFiles.exe
           if-no-files-found: error
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Fetch MyGo and apply the patch
+        run: ./tools/setup-mygo.sh
+      - name: What the tests load and run
+        # GLib and GIO name files' types and programs; gdk-pixbuf draws
+        # icons; a session bus answers "show in folder"; bash is the shell
+        # of the terminal's tests.
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-0 libgdk-pixbuf-2.0-0 librsvg2-common shared-mime-info adwaita-icon-theme dbus-x11
+      - name: Vet
+        run: go vet ./cmd/... ./internal/... ./tools/idxbench/...
+      - name: Test
+        run: dbus-run-session -- go test ./internal/...
+      - name: Build the packages
+        run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: myfiles-linux-amd64
+          path: |
+            bin/dist/linux-amd64/myfiles-*-linux-amd64.tar.gz
+            bin/dist/linux-amd64/myfiles_*_amd64.deb
+            bin/dist/linux-amd64/myfiles-*.x86_64.rpm
+            bin/dist/linux-amd64/install.sh
+          if-no-files-found: error

@@ -24,7 +24,7 @@ func lertaroWorkload() *View {
 		}
 		s.AddString(Entry{ID: uint64(i + 102), Parent: uint64(i/600 + 2)}, fmt.Sprintf("report-%06d.%s", i, ext))
 	}
-	return NewView(Build(`Z:\`, 1, []*Scan{s}, true), nil)
+	return NewView(Build(here(`Z:\`), 1, []*Scan{s}, true), nil)
 }
 
 // BenchmarkLertaroWorkload runs the queries Lertaro measures, on its data,

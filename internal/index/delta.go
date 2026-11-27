@@ -164,7 +164,7 @@ func (v *View) appendPath(buf []byte, r Ref) []byte {
 	for i := len(refs) - 1; i >= 0; i-- {
 		buf = append(buf, v.nameOf(refs[i])...)
 		if i > 0 {
-			buf = append(buf, '\\')
+			buf = append(buf, sep)
 		}
 	}
 	return buf
@@ -213,8 +213,8 @@ func (v *View) Resolve(path string) (Ref, bool) {
 	cur := Ref(0)
 	for rest != "" {
 		seg := rest
-		if i := strings.IndexByte(rest, '\\'); i >= 0 {
-			seg, rest = rest[:i], strings.TrimLeft(rest[i:], `\`)
+		if i := strings.IndexByte(rest, sep); i >= 0 {
+			seg, rest = rest[:i], strings.TrimLeft(rest[i:], seps)
 		} else {
 			rest = ""
 		}
@@ -235,7 +235,7 @@ func (v *View) childOf(dir Ref, name string) (Ref, bool) {
 		v.ix.children(row, func(c Row) bool {
 			// A folder renamed is under its new name in the delta, and
 			// one moved away is not here.
-			if v.ix.marks[c]&(markGone|markOver) == 0 && equalFold(v.ix.nameBytes(c), name) {
+			if v.ix.marks[c]&(markGone|markOver) == 0 && sameName(v.ix.nameBytes(c), name) {
 				found, ok = c, true
 				return false
 			}
@@ -246,7 +246,7 @@ func (v *View) childOf(dir Ref, name string) (Ref, bool) {
 		}
 	}
 	for i := range v.d.rows {
-		if d := &v.d.rows[i]; d.marks&markGone == 0 && d.parent == dir && strings.EqualFold(d.name, name) {
+		if d := &v.d.rows[i]; d.marks&markGone == 0 && d.parent == dir && samePath(d.name, name) {
 			return refAdded | Ref(i), true
 		}
 	}

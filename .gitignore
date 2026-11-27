@@ -4,3 +4,4 @@ ref/
 third_party/mygo/
 *.prof
 internal/ghostty/*.dll
+internal/ghostty/*.so

@@ -40,12 +40,12 @@ type crumb struct {
 
 // crumbsOf lists the components of a path, from the list of drives down.
 func crumbsOf(path string) []crumb {
-	out := []crumb{{locales.ThisPC(), fsys.Computer}}
+	out := []crumb{{wordComputer(), fsys.Computer}}
 	if path == fsys.Computer || path == "" {
 		return out
 	}
 	if path == shell.RecycleBin {
-		return append(out, crumb{locales.RecycleBin(), path})
+		return append(out, crumb{wordTrash(), path})
 	}
 	for _, part := range fsys.Split(path) {
 		out = append(out, crumb{part.Name, part.Path})

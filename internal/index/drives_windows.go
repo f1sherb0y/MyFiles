@@ -64,7 +64,7 @@ func driveInfo(root string) (DriveInfo, bool) {
 
 // readDrive reads all a drive holds: from its file table where the file
 // system has one and the program may read it, else folder by folder.
-func readDrive(ctx context.Context, info DriveInfo, seen *atomic.Int64, sc *Scratch) (scans []*Scan, rootID uint64, table bool, err error) {
+func readDrive(ctx context.Context, info DriveInfo, seen *atomic.Int64, sc *Scratch, rules *Rules) (scans []*Scan, rootID uint64, table bool, err error) {
 	if info.FileSystem == "NTFS" && len(info.Root) == 3 {
 		scans, rootID, err = ScanVolume(ctx, info.Root, seen, sc)
 		if err == nil {
@@ -111,6 +111,10 @@ func (f usnFollower) Read(from int64, wait bool) ([]change, int64, error) {
 func (f usnFollower) Stat(id uint64) (Change, bool) { return f.j.stat(id) }
 
 func (f usnFollower) ParentOf(id uint64) (uint64, bool) { return f.j.parentOf(id) }
+
+// HasTables tells whether drives have file tables the program can read
+// with an administrator's rights.
+const HasTables = true
 
 // CanReadTables reports whether the program may read the drives' file
 // tables: whether it runs as administrator.

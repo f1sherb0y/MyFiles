@@ -98,3 +98,7 @@ func Split(path string) []Part {
 	}
 	return parts
 }
+
+// Fold is a name, or a path, in the one form that those the file system
+// takes for the same share: what a map of paths is keyed by.
+func Fold(s string) string { return strings.ToLower(s) }

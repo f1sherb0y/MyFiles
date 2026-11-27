@@ -16,7 +16,6 @@ package index
 
 import (
 	"bytes"
-	"strings"
 	"sync/atomic"
 	"unicode/utf8"
 	"unsafe"
@@ -123,6 +122,10 @@ type Meta struct {
 	Table bool
 	// Files and Dirs count the rows.
 	Files, Dirs int
+	// Sum tells what the drive held when it was read from what it holds
+	// at another reading: the same sum, the same files, of the same sizes
+	// and times, and nothing to build. 0 where the reading does not say.
+	Sum uint64 `json:",omitempty"`
 }
 
 // Len is the number of rows.
@@ -203,11 +206,12 @@ func (ix *Index) children(dir Row, fn func(Row) bool) {
 	}
 }
 
-// child is the row of a folder's entry of a name, compared without case.
+// child is the row of a folder's entry of a name, compared as the file
+// system compares names.
 func (ix *Index) child(dir Row, name string) (Row, bool) {
 	found, ok := Row(0), false
 	ix.children(dir, func(c Row) bool {
-		if ix.marks[c]&markGone == 0 && equalFold(ix.nameBytes(c), name) {
+		if ix.marks[c]&markGone == 0 && sameName(ix.nameBytes(c), name) {
 			found, ok = c, true
 			return false
 		}
@@ -242,15 +246,7 @@ func equalFold(a []byte, b string) bool {
 // rel is a path's part under the index's root, and whether it is under
 // it at all.
 func (ix *Index) rel(path string) (string, bool) {
-	root := strings.TrimRight(ix.Root, `\`)
-	if len(path) < len(root) || !strings.EqualFold(path[:len(root)], root) {
-		return "", false
-	}
-	rest := path[len(root):]
-	if rest != "" && rest[0] != '\\' {
-		return "", false
-	}
-	return strings.Trim(rest, `\`), true
+	return relTo(ix.Root, path)
 }
 
 // appendPath appends a row's path to buf.
@@ -265,7 +261,7 @@ func (ix *Index) appendPath(buf []byte, r Row) []byte {
 	for i := len(rows) - 1; i >= 0; i-- {
 		buf = append(buf, ix.nameBytes(rows[i])...)
 		if i > 0 {
-			buf = append(buf, '\\')
+			buf = append(buf, sep)
 		}
 	}
 	return buf
@@ -294,6 +290,10 @@ type Scan struct {
 	// names are pieces of namePiece bytes, each as far used as its
 	// length says.
 	names [][]byte
+	// sum tells what was found from what another reading finds, whatever
+	// the order, where the reading sums what it finds, which sums says.
+	sum  uint64
+	sums bool
 }
 
 const (

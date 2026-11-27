@@ -27,10 +27,13 @@ third_party/mygo     MyGo，带少量补丁（见 patches/mygo.patch）
 
 和操作系统打交道的代码只在两个包里，各自用文件名后缀分开：
 
-| 包 | Windows | 其他系统 |
-|---|---|---|
-| `fsys` | `list_windows.go`（一次系统调用拿到整个目录）、`path_windows.go`、`sortkey_windows.go`、`volumes_windows.go` | `fsys_other.go`：标准库实现，能编译、能跑 |
-| `shell` | `*_windows.go`：COM / Win32，全部用 `syscall`，没有 cgo | `shell_other.go`：返回 `ErrUnsupported` 的桩 |
+| 包 | Windows | Linux | 其他系统 |
+|---|---|---|---|
+| `fsys` | `list_windows.go`（一次系统调用拿到整个目录）、`path_windows.go`、`sortkey_windows.go`、`volumes_windows.go` | `list_linux.go`（`getdents64` + 按目录句柄 `statx`）、`volumes_linux.go`（`/proc/self/mountinfo`、XDG 用户目录）、`path_unix.go` | `fsys_other.go`：标准库实现，能编译、能跑 |
+| `shell` | `*_windows.go`：COM / Win32，全部用 `syscall`，没有 cgo | `*_linux.go`：freedesktop 的各项规范，GLib / GIO / gdk-pixbuf 用 purego 调，没有 cgo | `shell_other.go`：返回 `ErrUnsupported` 的桩 |
+| `index`、`watch` | MFT、USN 日志、`ReadDirectoryChangesW` | 逐个文件夹读（`getdents64` + `statx`）、inotify | 标准库的遍历，不跟进变化 |
+
+`cli`、`search`、`ghostty` 里也各有一两个按平台分的小文件（explorer.exe 的参数只在 Windows 认；繁简表的来源不同；随程序带的终端库不同）。Linux 的部分见最后的 [Linux](#linux) 一节。
 
 `shell/shell.go` 是这个包对外的全部接口，注释就是规格。移植到 macOS 时要做的是：给 `shell` 写一组 `*_darwin.go`（NSWorkspace 取图标、NSFileManager / Finder 做文件操作、废纸篓），需要的话给 `fsys` 写 `list_darwin.go`（`getattrlistbulk`）；`app`、`workspace`、`cli`、`config` 不用动。`GOOS=darwin go build ./...` 现在就能过，CI 里可以一直保持。
 
@@ -519,3 +522,67 @@ MyFiles 是单实例的：第二次启动把参数交给已经在运行的那个
 | `Tester.DragData / DragDataOver / DropData / WheelWith` | 无窗口测试里模拟系统级拖放、带修饰键的滚轮 |
 
 上游的 `ui`、`transfer`、`internal/windows` 测试在打了补丁后全部通过。
+
+## Linux
+
+界面、标签、分屏、搜索的语法和排序、终端，和 Windows 上是同一份代码。下面是和系统打交道的部分在 Linux 上各自怎么做的。全部没有 cgo：GLib、GIO、gdk-pixbuf 是桌面上本来就在的库，用 purego 在运行时加载；缺了哪个，用到它的功能退回到没有（比如没有 gdk-pixbuf 就没有图标），程序照常跑。
+
+| 功能 | 做法 |
+|---|---|
+| 读文件夹 | `getdents64` 读进 256 KB 的缓冲，名称放在一个字符串里；每个条目按目录句柄 `statx`，1024 项以上多线程。符号链接按它指向的东西显示，带链接标记。4,112 项的文件夹 2.0 ms，排序 0.9 ms |
+| 隐藏文件 | 名称以 `.` 开头的，加上文件夹里 `.hidden` 文件列出的 |
+| 磁盘 | `/proc/self/mountinfo`，去掉伪文件系统、同一设备的重复挂载、把子目录再挂一遍的 bind 挂载；卷标从 `/dev/disk/by-label` |
+| 用户的文件夹 | `user-dirs.dirs`（XDG），侧栏另外读 GTK 的书签 |
+| 图标 | 自己按 Icon Theme 规范在主题里找文件（GTK 的图标接口只能在主线程用，而图标是在几个线程上要的），gdk-pixbuf 画。主题名从 Xfce / KDE / GNOME 各自存的地方取。启动时在后台先读主题、画一个图标，和建窗口同时进行 |
+| 类型和类型名 | GIO 的 content type：按名称猜，没有扩展名的再看内容 |
+| 打开、打开方式、设默认程序 | GIO 的 `GAppInfo`、`mimeapps.list`。可执行的 ELF / AppImage 直接运行，脚本当文本打开，`.desktop` 只有受信任的才启动 |
+| 回收站 | freedesktop Trash 规范：主目录所在的盘用 `~/.local/share/Trash`，别的盘用挂载点下的 `.Trash/$uid` 或 `.Trash-$uid`，所以删别的盘上的东西不用跨盘搬。还原、永久删除、清空都在 MyFiles 里。没有回收站可用的地方（比如只读或不让建目录的挂载）先问再永久删除 |
+| 复制、移动 | 自己的引擎：同盘 `rename`（`renameat2` 的 `RENAME_NOREPLACE`），跨盘复制，先 `FICLONE`（btrfs、xfs 上瞬间完成），不行再分块；先写到 `.名称.part…` 再改名，所以不会留下半个文件。进度在状态栏，冲突的对话框（替换 / 跳过 / 都保留，可以应用到全部）是 MyFiles 自己的 |
+| 剪贴板 | 文件列表加上 `x-special/gnome-copied-files` 和 KDE 的剪切标记，和 Thunar、Nautilus、Dolphin 互相复制、剪切、粘贴 |
+| 缩略图 | Thumbnail Managing Standard：先看 `~/.cache/thumbnails`，没有就自己做（图片用 gdk-pixbuf，其他类型用系统装的 `.thumbnailer`）再存回去，别的文件管理器也能用 |
+| 右键菜单 | 运行、解压、压缩，Thunar 的自定义动作（`uca.xml`），Nautilus 的脚本。没有「系统菜单」这一项：桌面没有可以调出来的 |
+| 属性 | MyFiles 自己的对话框：类型、位置、所在的盘、大小（文件夹在后台数）、时间、权限、所有者、链接目标 |
+| 「在文件夹中显示」 | 实现了 `org.freedesktop.FileManager1`（GDBus）：浏览器的「打开所在文件夹」会让 MyFiles 开到那个文件夹并选中文件。总线上这个名字已经被别的文件管理器占着时（比如 `Thunar --daemon`），排在它后面，它退出后接手 |
+| 默认文件管理器 | `inode/directory` 的默认程序；FileManager1 的 D‑Bus 服务文件（写在用户目录里，优先于系统的）；Xfce 的首选文件管理器。原来的值记在 `~/.config/MyFiles/default-backup.json`，关掉时写回 |
+| 网络 | 已经挂载的：gvfs 的挂载（`/run/user/$uid/gvfs`，显示成「共享 on 主机」）和 cifs / nfs / sshfs 的挂载点。不去发现网络上的机器 |
+| 终端 | 同一个模拟器（`libghostty-vt.so`，随程序带），跑用户的 shell |
+
+### 索引和搜索
+
+搜索是同一份代码，速度和 Windows 上一样：这台机器上 300 万个文件的 `/` 一次搜索 1.7–5 ms，800 万个文件的 `/mnt/data` 7–13 ms。
+
+读盘只有「逐个文件夹读」一种，但这在 Linux 上本来就快：`getdents64` + `statx`，多线程。实测（NVMe，文件数 / 冷 / 热）：
+
+| 盘 | 文件数 | 重启后第一次 | 内核缓存里有 |
+|---|---|---|---|
+| `/`（ext4） | 300 万 | 5.2 s | 0.34 s |
+| `/mnt/data`（ext4） | 800 万 | 6.6 s | 0.84 s |
+| `/mnt/shared`（ntfs3） | 239 万 | 5.7 s | 1.06 s |
+| `/mnt/win`（ntfs3） | 284 万 | 18.7 s | 3.2 s |
+
+读完之后建索引：800 万行 1.2 s。四个盘从零开始一共 23.9 s；之后启动是映射存盘的索引，几毫秒。
+
+- **不读的地方**：`/proc`、`/sys`、`/dev`、`/run`、各个回收站目录、`lost+found`、容器的分层存储，内置，不能改。默认规则再跳过（`!!`）`/tmp`、`/var/tmp`、`/var/cache`、`~/.cache`、docker / containerd / podman 的存储、`/var/lib/snapd`、flatpak 的仓库；排除 `node_modules`；降权 `/usr`、`/var`、`/opt`、`/etc` 等和名称以 `.`、`~`、`$` 开头的。
+- **`!!` 是新的规则前缀**：`!` 是「在索引里，但不出现在结果里」，`!!` 是「根本不读」，读盘更快、索引更小。Windows 上读 MFT 时没法不读，`!!` 在那里等于 `!`。
+- **挂载点**：一个盘的索引只管它自己的文件系统。遍历时用 `statx` 的挂载编号（`STATX_MNT_ID`）认出边界，走到另一个挂载就停，那边由它自己的索引管；所以同一个文件不会进两份索引，网络挂载、FUSE 也不会被顺带读进去。把子目录再挂到别处的 bind 挂载不单独建索引，在它里面搜时把路径映射回原来的位置。
+- **环**：符号链接记为链接，不往里走，所以链接成不了环。硬链接不能指向目录。剩下能成环的只有挂载（bind 挂到自己的子目录里），被上一条的挂载边界挡住。
+- **跟进变化**：inotify。它要每个文件夹一个监视，而系统给每个用户的总数有上限（`max_user_watches`），所以只用上限的四分之一（最多 65536 个），先给用户主目录（和挂在它里面的盘），再给盘的其余部分，都是从上往下；隐藏的文件夹、`node_modules` 这类不给。分不到的那部分靠定期重读（存盘的索引超过 2 小时就重读，热的时候不到 1 秒到几秒）。设置里这样的盘显示「部分实时跟踪」。程序关着的时候的变化也是靠重读。
+- **NTFS 盘的 MFT**：评估过，没有做。Linux 上读 MFT 要直接读块设备，需要 root，而且每次重读都要（Windows 上提权一次之后可以靠 USN 日志跟进，Linux 上没有不提权读日志的办法）。它只能加快「重启后第一次读」那几秒到十几秒，热的时候逐个文件夹读已经是 1–3 秒。
+- **索引放在** `~/.cache/MyFiles/index`，每行约 76 字节（这台机器四个盘约 1.2 GB），映射着用，不占程序自己的内存。
+
+### 启动和后台
+
+这台机器（NVIDIA，Wayland）上冷启动到第一帧约 320 ms，分下来：GTK 启动 80、窗口按钮（第一次加载 GTK 主题）40、第一个 OpenGL 上下文 95、窗口图标 30、第一帧 40。做了三件事：
+
+- `ui.Prewarm` 在 Linux 上另起一个线程，让 EGL 在 GPU 设备自己的显示上（`EGL_EXT_platform_device`，不碰窗口系统）初始化一次，和 GTK 启动同时进行，驱动的库就已经加载好了：第一个上下文从 95 ms 降到 65 ms。
+- 窗口图标等窗口显示之后再设。
+- **在后台保持就绪**（设置里的开关，默认关）：最后一个窗口关掉后进程不退出，登录时以 `myfiles --background` 启动（`~/.config/autostart/myfiles-background.desktop`）。后台启动时建一个不显示的窗口再关掉，把主题和 GPU 的那一次性开销提前付掉。之后开一个窗口是把命令行交给在跑的进程（6 ms）加上建窗口，无显示器的测试环境里从请求到画面交出约 30 ms。Thunar 用 `--daemon` 做的是同一件事。顺带的好处是索引一直跟着磁盘。`myfiles --quit` 结束它；收到 SIGTERM（注销）时先把索引写盘。
+
+Xfce 的 Super+E 默认写死了 `thunar`。设为默认时把这些键改成直接启动 MyFiles（不经过 `exo-open --launch FileManager`，它自己要 60 ms），原来的命令记在备份里，还原时写回。
+
+### 没验证的
+
+- 真实窗口只在 X11（Xvfb，软件渲染）下跑过和截过图；Wayland 会话下启动过，没有逐项验证。
+- 盘在运行中被卸载、inotify 队列溢出，只有代码路径，没有专门的测试。
+- CI 的 Linux 任务写了，还没有在 GitHub 上跑过。
+

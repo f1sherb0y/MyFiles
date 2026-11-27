@@ -9,6 +9,7 @@ import (
 	"myfiles/cmd/myfiles/locales"
 	"myfiles/internal/config"
 	"myfiles/internal/content"
+	"myfiles/internal/fsys"
 	"myfiles/internal/index"
 )
 
@@ -47,7 +48,7 @@ func (w *Window) searchSettings(c *ui.Context) (changed bool) {
 			}
 		}
 	}
-	hint(c, locales.SettingsIndexHint())
+	hint(c, wordIndexHint())
 	if a.finder == nil || !set.Index {
 		return changed
 	}
@@ -56,7 +57,10 @@ func (w *Window) searchSettings(c *ui.Context) (changed bool) {
 		on := d.State != index.StateOff
 		table = table || d.Table
 		ui.Row(c.Key("drive:" + d.Root)).Gap(10).AlignItems(ui.Center).Children(func() {
-			label := strings.TrimSuffix(d.Root, `\`)
+			label := d.Root
+			if len(label) > 1 {
+				label = strings.TrimSuffix(label, string(fsys.Sep))
+			}
 			if d.FileSystem != "" {
 				label += "  " + d.FileSystem
 			}
@@ -85,7 +89,7 @@ func (w *Window) searchSettings(c *ui.Context) (changed bool) {
 		if ui.Button(c, locales.SettingsIndexRebuildAll()).Clicked() {
 			a.finder.Rebuild("")
 		}
-		if !table && !index.CanReadTables() {
+		if index.HasTables && !table && !index.CanReadTables() {
 			if ui.Button(c, locales.SettingsIndexFast()).Disabled(a.elevating).Clicked() {
 				a.elevating = true
 				go func() {
@@ -103,7 +107,7 @@ func (w *Window) searchSettings(c *ui.Context) (changed bool) {
 			}
 		}
 	})
-	if !table && !index.CanReadTables() {
+	if index.HasTables && !table && !index.CanReadTables() {
 		hint(c, locales.SettingsIndexFastHint())
 	}
 
@@ -129,7 +133,7 @@ func (w *Window) searchSettings(c *ui.Context) (changed bool) {
 			a.rulesText = strings.Join(formatRules(a.rules()), "\n")
 		}
 	})
-	hint(c, locales.SettingsRulesHint())
+	hint(c, wordRulesHint())
 
 	programs := !set.NoPrograms
 	if ui.Checkbox(c, &programs, locales.SettingsSearchPrograms()).Changed() {
@@ -314,7 +318,9 @@ func driveState(d index.DriveStatus) string {
 	if d.Took > 0 {
 		text += ", " + locales.IndexTook(strconv.FormatFloat(d.Took.Seconds(), 'f', 1, 64))
 	}
-	if d.Live {
+	if d.Partial {
+		text += "  ·  " + locales.IndexLivePartial()
+	} else if d.Live {
 		text += "  ·  " + locales.IndexLive()
 	}
 	return text
@@ -322,7 +328,7 @@ func driveState(d index.DriveStatus) string {
 
 func listHas(list []string, s string) bool {
 	for _, x := range list {
-		if strings.EqualFold(x, s) {
+		if fsys.SameName(x, s) {
 			return true
 		}
 	}
@@ -332,7 +338,7 @@ func listHas(list []string, s string) bool {
 func removeFold(list []string, s string) []string {
 	out := list[:0]
 	for _, x := range list {
-		if !strings.EqualFold(x, s) {
+		if !fsys.SameName(x, s) {
 			out = append(out, x)
 		}
 	}

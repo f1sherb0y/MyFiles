@@ -216,7 +216,8 @@ func TestScanTable(t *testing.T) {
 	v := NewView(ix, nil)
 	var got []string
 	for r := 1; r < ix.Len(); r++ {
-		got = append(got, fmt.Sprintf("%s size=%d mtime=%d flags=%x", v.Path(Ref(r)), ix.size[r], ix.mtime[r], ix.flags[r]))
+		// The paths as Windows writes them, wherever the test runs.
+		got = append(got, fmt.Sprintf("%s size=%d mtime=%d flags=%x", strings.ReplaceAll(v.Path(Ref(r)), seps, `\`), ix.size[r], ix.mtime[r], ix.flags[r]))
 	}
 	sort.Strings(got)
 	want := []string{
@@ -238,7 +239,7 @@ func TestScanTable(t *testing.T) {
 		t.Errorf("the file of record 25 is row %d", r)
 	}
 	req := &Request{Query: search.ParseQuery("ndbg", search.DefaultOptions(), ':', nil), Limit: 10}
-	if res, _ := v.Search(context.Background(), req); len(res) != 1 || res[0].Path != `X:\Documents\年度报告.pdf` {
+	if res, _ := v.Search(context.Background(), req); len(res) != 1 || res[0].Path != `X:\Documents`+seps+`年度报告.pdf` {
 		t.Errorf("ndbg finds %+v", res)
 	}
 

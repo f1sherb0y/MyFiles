@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"myfiles/internal/fsys"
 	"myfiles/internal/shell"
 )
 
@@ -48,7 +49,7 @@ func TestRecycleBin(t *testing.T) {
 	if got := shown(tab); !slices.Equal(got, []string{"album", "notes.txt", "notes.txt", "zebra.png"}) {
 		t.Fatalf("the Recycle Bin shows %v", got)
 	}
-	if tab.title() != "Recycle Bin" {
+	if tab.title() != wordTrash() {
 		t.Errorf("the tab is called %q", tab.title())
 	}
 	texts := h.tt.Texts()
@@ -105,7 +106,7 @@ func TestRecycleBin(t *testing.T) {
 		t.Fatalf("%v: %q", err, menu)
 	}
 	h.settle()
-	if h.desk.text != `C:\photos\zebra.png` {
+	if h.desk.text != fsys.Join(`C:\photos`, "zebra.png") {
 		t.Errorf("Copy Path copied %q", h.desk.text)
 	}
 	if err := h.tt.RightClick("zebra.png"); err != nil {
@@ -147,12 +148,12 @@ func TestRecycleBin(t *testing.T) {
 	if h.w.ask == nil || !strings.Contains(h.w.ask.title, "2") {
 		t.Fatalf("emptying does not ask about the 2 items: %+v", h.w.ask)
 	}
-	h.click("Empty Recycle Bin")
+	h.click(wordTrashEmpty())
 	h.wait("the emptying", func() bool { return len(tab.entries) == 0 })
 	if l := h.desk.launches(); !slices.Equal(l, []string{"empty the bin"}) {
 		t.Errorf("emptying did %q", l)
 	}
-	if !slices.Contains(h.tt.Texts(), "The Recycle Bin is empty") {
+	if !slices.Contains(h.tt.Texts(), wordTrashEmptyState()) {
 		t.Errorf("an empty bin does not say so: %q", h.tt.Texts())
 	}
 

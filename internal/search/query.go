@@ -68,10 +68,11 @@ func hashOf(m map[string]string) uint64 {
 type PathQuery struct {
 	// Drive is the letter the path starts with, in lower case, 0 for none.
 	Drive rune
-	// Exact is the path as typed, in lower case, without the separators
-	// that end it, when it starts at a drive: a folder of that path lists
-	// what it holds, narrowed by Child when the path does not end with a
-	// separator.
+	// Exact is the path as typed, in the form paths are looked up by (in
+	// lower case where names are told apart without it), without the
+	// separators that end it, when it says where it starts, at a drive or
+	// at the root: a folder of that path lists what it holds, narrowed by
+	// its last part when the path does not end with a separator.
 	Exact   string
 	Listing bool
 	// Dirs are the patterns the folders above a result must match, the
@@ -103,8 +104,8 @@ func ParseQuery(text string, opts Options, prefix rune, filters map[string]strin
 	for _, tok := range tokens {
 		q.token(tok, opts, filters)
 	}
-	norm := strings.TrimSpace(strings.ReplaceAll(Normalize(clean), "/", `\`))
-	if strings.Contains(norm, `\`) && !strings.Contains(norm, `\ `) {
+	norm := pathSeps(strings.TrimSpace(Normalize(clean)))
+	if namesPath(norm) {
 		q.Path = parsePath(norm, opts)
 		q.Pattern = &Pattern{opts: opts}
 		// A path names what it wants: the rules do not hide it.
@@ -116,34 +117,29 @@ func ParseQuery(text string, opts Options, prefix rune, filters map[string]strin
 }
 
 func parsePath(path string, opts Options) *PathQuery {
+	const sep = string(Sep)
 	pq := &PathQuery{}
 	r := []rune(path)
-	if len(r) >= 2 && unicode.IsLetter(r[0]) {
+	if drives && len(r) >= 2 && unicode.IsLetter(r[0]) {
 		switch r[1] {
 		case ':':
 			pq.Drive = unicode.ToLower(r[0])
-		case '\\':
+		case Sep:
 			// "c\foo" is "c:\foo".
 			pq.Drive = unicode.ToLower(r[0])
-			path = string(r[0]) + `:\` + strings.TrimLeft(string(r[2:]), `\`)
+			path = string(r[0]) + ":" + sep + strings.TrimLeft(string(r[2:]), sep)
 		}
 	}
-	listing := strings.HasSuffix(path, `\`)
-	if pq.Drive != 0 {
-		exact := strings.ToLower(path)
-		for len(exact) > 3 && strings.HasSuffix(exact, `\`) {
-			exact = exact[:len(exact)-1]
-		}
-		pq.Exact, pq.Listing = exact, listing
-	}
+	pq.Exact = exactPath(path, pq.Drive)
+	pq.Listing = pq.Exact != "" && strings.HasSuffix(path, sep)
 	// The folders, and after the last separator the name.
-	cut := strings.LastIndexByte(path, '\\')
+	cut := strings.LastIndexByte(path, Sep)
 	dirs, file := path[:cut], path[cut+1:]
-	for _, seg := range strings.Split(dirs, `\`) {
+	for _, seg := range strings.Split(dirs, sep) {
 		if seg == "" {
 			continue
 		}
-		if sr := []rune(seg); len(sr) == 2 && sr[1] == ':' && unicode.IsLetter(sr[0]) {
+		if sr := []rune(seg); drives && len(sr) == 2 && sr[1] == ':' && unicode.IsLetter(sr[0]) {
 			pq.Drive = unicode.ToLower(sr[0])
 			continue
 		}

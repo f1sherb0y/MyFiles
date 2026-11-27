@@ -108,6 +108,8 @@ func (w *Window) register(d shell.Default) {
 // file.
 func (w *Window) dialogs(c *ui.Context) {
 	w.chooserDialog(c)
+	w.conflictDialog(c)
+	w.propsDialog(c)
 	if q := w.ask; q != nil {
 		switch ui.AlertDialog(c, &q.open, q.title, q.message, locales.Cancel(), q.confirm) {
 		case 1:
@@ -115,6 +117,9 @@ func (w *Window) dialogs(c *ui.Context) {
 		}
 		if !q.open {
 			w.ask = nil
+			if q.closed != nil {
+				q.closed()
+			}
 			if t := w.current(); t != nil {
 				t.wantFocus = true
 			}
@@ -142,11 +147,19 @@ func (w *Window) settingsPage(c *ui.Context) {
 			if ui.Checkbox(c, &reg.Folders, locales.SettingsOpenFolders()).Changed() {
 				w.register(reg)
 			}
-			hint(c, locales.SettingsOpenFoldersHint())
-			if ui.Checkbox(c, &reg.Shortcut, locales.SettingsWinE()).Changed() {
+			hint(c, wordOpenFoldersHint())
+			if ui.Checkbox(c, &reg.Shortcut, wordShortcut()).Changed() {
 				w.register(reg)
 			}
-			hint(c, locales.SettingsDefaultHint())
+			hint(c, wordDefaultHint())
+			if shell.HasBackground {
+				if ui.Checkbox(c, &set.Background, locales.SettingsBackground()).Changed() {
+					changed = true
+					on, exe := set.Background, a.exe
+					go shell.SetAutostart(exe, on)
+				}
+				hint(c, locales.SettingsBackgroundHint())
+			}
 
 			section(c, locales.SettingsFiles())
 			if ui.Checkbox(c, &set.ShowHidden, locales.SettingsShowHidden()).Changed() {
@@ -162,7 +175,7 @@ func (w *Window) settingsPage(c *ui.Context) {
 					}
 				}
 			}
-			changed = ui.Checkbox(c, &set.ConfirmTrash, locales.SettingsConfirmTrash()).Changed() || changed
+			changed = ui.Checkbox(c, &set.ConfirmTrash, wordConfirmTrash()).Changed() || changed
 			changed = ui.Checkbox(c, &set.RestoreTabs, locales.SettingsRestoreTabs()).Changed() || changed
 
 			changed = w.searchSettings(c) || changed

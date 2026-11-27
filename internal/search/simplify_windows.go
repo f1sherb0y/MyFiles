@@ -6,6 +6,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// LicenseUnicode is the license of data the program carries where the
+// system has none to ask: here it carries none.
+const LicenseUnicode = ""
+
 // simplifiedTable asks the system for the Simplified form of every
 // character of the range, as Lertaro does of each name: character for
 // character, without the words that OpenCC would tell apart.

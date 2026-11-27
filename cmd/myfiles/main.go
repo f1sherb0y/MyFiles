@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 
 	"myfiles/internal/app"
 	"myfiles/internal/assochash"
@@ -51,6 +52,9 @@ func main() {
 		attachConsole()
 		fmt.Print("UserChoiceLatestHash (cssxn)\n\n", assochash.License)
 		fmt.Print("\n\nLertaro (the grammar, matching and order of searches, and the table of pinyin)\n\n", search.License)
+		if search.LicenseUnicode != "" {
+			fmt.Print("\n\nUnicode Character Database (the table of traditional and simplified characters)\n\n", search.LicenseUnicode)
+		}
 		fmt.Print("\n\ngithub.com/ledongthuc/pdf (reading the text of PDFs)\n\n", content.LicensePDF)
 		fmt.Print("\n\nGhostty (the terminal's emulator, libghostty-vt)\n\n", ghostty.License)
 		return
@@ -65,10 +69,15 @@ func main() {
 			fmt.Fprintln(os.Stderr, "myfiles:", err)
 			os.Exit(1)
 		}
-		if cmd.SetDefault == "on" {
+		switch {
+		case cmd.SetDefault == "on" && runtime.GOOS == "windows":
 			fmt.Println("MyFiles now opens folders, and Win+E.")
-		} else {
+		case cmd.SetDefault == "on":
+			fmt.Println("MyFiles now opens folders, and shows files for other programs.")
+		case runtime.GOOS == "windows":
 			fmt.Println("Folders open in File Explorer again.")
+		default:
+			fmt.Println("Folders open in the file manager they opened in before.")
 		}
 		return
 	}

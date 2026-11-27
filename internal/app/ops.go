@@ -119,12 +119,12 @@ func (a *App) left(paths []string) {
 	dirs := map[string]bool{}
 	for _, p := range paths {
 		if parent, ok := fsys.Parent(p); ok {
-			dirs[strings.ToLower(parent)] = true
+			dirs[fsys.Fold(parent)] = true
 		}
 	}
 	for _, w := range a.windows {
 		for _, t := range w.tabs {
-			if dirs[strings.ToLower(t.Path)] {
+			if dirs[fsys.Fold(t.Path)] {
 				w.refresh(t)
 			}
 		}
@@ -161,7 +161,10 @@ func (w *Window) copyChosen(t *Tab, cut bool) {
 		w.say(err.Error())
 		return
 	}
-	items := append(files.Items(), transfer.NewItem(transfer.Bytes(shell.CutFormat, shell.CutData(cut))))
+	items := files.Items()
+	for _, m := range shell.CutMarks(paths, cut) {
+		items = append(items, transfer.NewItem(transfer.Bytes(transfer.Format(m.Format), m.Data)))
+	}
 	a.cutGen++
 	gen := a.cutGen
 	err = a.desk.write(transfer.New(items...), func() {
@@ -209,7 +212,11 @@ func (w *Window) paste(dir string) {
 	if !real(dir) {
 		return
 	}
-	data, err := w.app.desk.read(transfer.FileList, shell.CutFormat)
+	formats := []transfer.Format{transfer.FileList}
+	for _, f := range shell.CutFormats() {
+		formats = append(formats, transfer.Format(f))
+	}
+	data, err := w.app.desk.read(formats...)
 	if err != nil {
 		return
 	}
@@ -217,8 +224,10 @@ func (w *Window) paste(dir string) {
 	if err != nil || len(files) == 0 {
 		return
 	}
-	mark, _ := data.Read(shell.CutFormat)
-	move := shell.IsCut(mark)
+	move := shell.WasCut(func(format string) []byte {
+		mark, _ := data.Read(transfer.Format(format))
+		return mark
+	})
 	var sources []string
 	for _, f := range files {
 		f, ok := fsys.Clean(f)
@@ -253,7 +262,7 @@ func (w *Window) copyPaths(t *Tab) {
 	if len(paths) == 0 {
 		paths = []string{t.tip()}
 	}
-	w.copyText(strings.Join(paths, "\r\n"))
+	w.copyText(strings.Join(paths, newline))
 }
 
 // deleteChosen moves what is chosen to the trash, or with permanent
@@ -288,7 +297,7 @@ func (w *Window) deleteChosen(t *Tab, permanent bool) {
 		w.ask = &question{open: true, title: locales.DeleteForeverTitle(what),
 			message: locales.DeleteForeverMessage(), confirm: locales.MenuDelete(), yes: run}
 	case w.app.set.ConfirmTrash:
-		w.ask = &question{open: true, title: locales.TrashTitle(what),
+		w.ask = &question{open: true, title: wordTrashTitle(what),
 			confirm: locales.TrashConfirm(), yes: run}
 	default:
 		run()
@@ -342,16 +351,28 @@ func (w *Window) properties(t *Tab) {
 		w.folderProperties(t)
 		return
 	}
+	w.showSystemProperties(paths)
+}
+
+// showSystemProperties shows the properties of files: the system's
+// window of them, or, where it has none, the program's own.
+func (w *Window) showSystemProperties(paths []string) {
 	owner := w.handle()
-	go func() { w.report(w.app.desk.properties(owner, paths)) }()
+	go func() {
+		err := w.app.desk.properties(owner, paths)
+		if err == shell.ErrUnsupported {
+			w.update(func() { w.showProperties(paths) })
+			return
+		}
+		w.report(err)
+	}()
 }
 
 func (w *Window) folderProperties(t *Tab) {
 	if !real(t.Path) {
 		return
 	}
-	owner, path := w.handle(), t.Path
-	go func() { w.report(w.app.desk.properties(owner, []string{path})) }()
+	w.showSystemProperties([]string{t.Path})
 }
 
 // openIn opens a file with one of the programs for its type.
@@ -365,7 +386,7 @@ func (w *Window) openWithApp(path string, app shell.App, always bool) {
 		var defaultErr error
 		if always {
 			if err := w.app.desk.setDefaultApp(path, app); err != nil {
-				defaultErr = errors.New(locales.ChooserDefaultFailed(fsys.ExtOf(fsys.Base(path)), err.Error()))
+				defaultErr = errors.New(wordDefaultFailed(fsys.ExtOf(fsys.Base(path)), err.Error()))
 			}
 		}
 		err := w.app.desk.openIn(owner, path, app)

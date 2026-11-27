@@ -19,7 +19,9 @@ type Volume struct {
 	// Label is the name the user gave it, which may be empty.
 	Label      string
 	FileSystem string
-	Kind       VolumeKind
+	// Device is what the volume is on, where the system names that.
+	Device string
+	Kind   VolumeKind
 	// Ready is false for a drive without a medium, or one that does not
 	// answer.
 	Ready       bool

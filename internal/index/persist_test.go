@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -79,8 +80,9 @@ func TestBuildFile(t *testing.T) {
 	}
 	// Nothing is left of the scratch, nor of the file half written: only
 	// the file the open index keeps its marks in.
+	// (Where a file needs no name to be, it has none to be seen by.)
 	left, _ := filepath.Glob(filepath.Join(dir, "*.tmp"))
-	if len(left) != 1 {
+	if len(left) > 1 || len(left) != 1 && runtime.GOOS == "windows" {
 		t.Fatalf("left in the folder: %v", left)
 	}
 

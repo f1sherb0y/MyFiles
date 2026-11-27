@@ -88,7 +88,7 @@ func (w *Window) files(c *ui.Context, p *workspace.Pane, t *Tab, focused bool) {
 	if len(t.view) == 0 && !t.loading && t.Path != "" {
 		msg := locales.FolderEmpty()
 		if t.bin() {
-			msg = locales.TrashEmptyState()
+			msg = wordTrashEmptyState()
 		}
 		if f := t.find; f != nil {
 			switch {

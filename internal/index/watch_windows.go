@@ -20,7 +20,7 @@ type watcher struct {
 	once sync.Once
 }
 
-func openWatcher(root string) (pathWatcher, error) {
+func openWatcher(root string, _ func(string) bool) (pathWatcher, error) {
 	p, err := windows.UTF16PtrFromString(longPath(root))
 	if err != nil {
 		return nil, err

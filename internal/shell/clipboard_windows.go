@@ -17,17 +17,30 @@ const (
 	dropEffectLink = 4
 )
 
-func cutData(cut bool) []byte {
+func cutMarks(_ []string, cut bool) []Mark {
 	effect := uint32(dropEffectCopy | dropEffectLink)
 	if cut {
 		effect = dropEffectMove
 	}
-	return binary.LittleEndian.AppendUint32(nil, effect)
+	return []Mark{{cutFormat, binary.LittleEndian.AppendUint32(nil, effect)}}
 }
 
-func isCut(data []byte) bool {
+func cutFormats() []string { return []string{cutFormat} }
+
+func wasCut(read func(string) []byte) bool {
+	data := read(cutFormat)
 	return len(data) >= 4 && binary.LittleEndian.Uint32(data)&dropEffectMove != 0
 }
+
+// The system has its own menu for files, and its own window of their
+// properties.
+const hasContextMenu, hasProperties = true, true
+
+func describe(string) (Details, error) { return Details{}, ErrUnsupported }
+
+func measure(string, <-chan struct{}, func(int, int64)) (int, int64) { return 0, 0 }
+
+func serve(Requests) func() { return func() {} }
 
 var procCoInternetSetFeatureEnabled = windows.NewLazySystemDLL("urlmon.dll").NewProc("CoInternetSetFeatureEnabled")
 
@@ -35,6 +48,12 @@ var procCoInternetSetFeatureEnabled = windows.NewLazySystemDLL("urlmon.dll").New
 // make when they go to a folder or a page in this process. The system has
 // no switch for the beeps of unhandled keys: a window makes none when it
 // handles the key messages that would.
+func warm() {}
+
+const hasBackground = false
+
+func setAutostart(string, bool) error { return ErrUnsupported }
+
 func quiet() {
 	const (
 		featureDisableNavigationSounds = 21

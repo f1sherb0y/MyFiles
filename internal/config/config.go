@@ -39,6 +39,11 @@ type Settings struct {
 	Pinned       []string `json:"pinned,omitempty"`
 	PinsImported bool     `json:"pinsImported,omitempty"`
 	Expanded     []string `json:"expanded,omitempty"`
+	// Background keeps the program running with no window, where the
+	// system has no file manager of its own doing so: a window then opens
+	// at once, and the indexes follow the disks all the while. It starts
+	// so as the user logs in.
+	Background bool `json:"background,omitempty"`
 	// AutoUpdate looks for newer versions as the program runs, and
 	// downloads them.
 	AutoUpdate bool `json:"autoUpdate"`

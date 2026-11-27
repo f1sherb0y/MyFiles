@@ -60,8 +60,11 @@ type DriveStatus struct {
 	// that answers meanwhile.
 	Refreshing bool
 	// Live is set for an index that follows the drive's changes as they
-	// happen.
-	Live bool
+	// happen, and Partial with it when it hears of some of the drive's
+	// folders only, as where the system lets a user listen to so many:
+	// what changes in the others is found when the drive is read again.
+	Live    bool
+	Partial bool
 	// Table is set for an index read from the file table, the fast way.
 	Table bool
 	Built time.Time
@@ -112,8 +115,9 @@ type Manager struct {
 	// links are what the shortcuts found were read to point at, by their
 	// paths.
 	links sync.Map
-	// present are the drive letters there were when last looked.
-	present atomic.Uint32
+	// present are the roots of the drives there were when last looked,
+	// which the goroutine that looks alone reads and writes.
+	present map[string]bool
 	resting sync.Once
 	quit    chan struct{}
 }
@@ -148,6 +152,7 @@ type drive struct {
 	seen       atomic.Int64
 	refreshing atomic.Bool
 	live       atomic.Bool
+	partial    atomic.Bool
 	err        atomic.Pointer[string]
 	// usn is where in the journal the view is up to date with.
 	usn    int64
@@ -195,14 +200,14 @@ func NewManager(cfg Config) *Manager {
 
 // rootKey names a root however it is written: with or without the
 // separator at its end, in any case.
-func rootKey(root string) string { return strings.ToUpper(strings.TrimRight(root, `\`) + `\`) }
+func rootKey(root string) string { return foldPath(strings.TrimRight(root, seps) + seps) }
 
 // keyOf names a root's file in the store.
 func keyOf(root string) string {
 	if len(root) == 3 && root[1] == ':' {
 		return strings.ToLower(root[:1])
 	}
-	sum := sha1.Sum([]byte(strings.ToLower(root)))
+	sum := sha1.Sum([]byte(lowerPath(root)))
 	return "f-" + hex.EncodeToString(sum[:8])
 }
 
@@ -215,8 +220,13 @@ func (m *Manager) changed() {
 // Start looks for the drives and brings their indexes up, each on a
 // goroutine of its own. It returns at once.
 func (m *Manager) Start() {
-	m.resting.Do(func() { m.wg.Go(m.restLoop) })
-	m.present.Store(drivesPresent())
+	m.resting.Do(func() {
+		m.present = map[string]bool{}
+		for _, root := range presentRoots() {
+			m.present[rootKey(root)] = true
+		}
+		m.wg.Go(m.restLoop)
+	})
 	m.wg.Go(func() {
 		m.store.Sweep()
 		infos := localDrives()
@@ -386,6 +396,7 @@ func (m *Manager) Drives() []DriveStatus {
 	for i, d := range drives {
 		s := DriveStatus{DriveInfo: d.info, State: State(d.state.Load()), Seen: d.seen.Load(),
 			Refreshing: d.refreshing.Load(), Live: d.live.Load()}
+		s.Partial = s.Live && d.partial.Load()
 		if e := d.err.Load(); e != nil {
 			s.Err = *e
 		}
@@ -465,26 +476,30 @@ const (
 // lookForDrives takes up the drives that came since it last looked, as a
 // stick put in, and lets go of those that went.
 func (m *Manager) lookForDrives() {
-	now := drivesPresent()
-	was := m.present.Swap(now)
-	for i := range 26 {
-		bit, root := uint32(1)<<i, string(rune('A'+i))+":"+`\`
-		switch {
-		case was&bit != 0 && now&bit == 0:
-			m.driveWent(root)
-		case was&bit == 0 && now&bit != 0:
+	roots := presentRoots()
+	now := make(map[string]bool, len(roots))
+	for _, root := range roots {
+		k := rootKey(root)
+		now[k] = true
+		if !m.present[k] {
 			m.driveCame(root)
-		case now&bit != 0:
-			// Asked for, and still there: the asking came to nothing.
-			m.mu.Lock()
-			d := m.drives[rootKey(root)]
-			back := d != nil && d.away && time.Since(d.awaySince) > backAfter
-			m.mu.Unlock()
-			if back {
-				m.driveCame(root)
-			}
+			continue
+		}
+		// Asked for, and still there: the asking came to nothing.
+		m.mu.Lock()
+		d := m.drives[k]
+		back := d != nil && d.away && time.Since(d.awaySince) > backAfter
+		m.mu.Unlock()
+		if back {
+			m.driveCame(root)
 		}
 	}
+	for k := range m.present {
+		if !now[k] {
+			m.driveWent(k)
+		}
+	}
+	m.present = now
 }
 
 // driveWent lets go of the index of a drive that is gone, or about to
@@ -613,21 +628,59 @@ type Found struct {
 
 // Search finds what a request asks for in the indexes of the drives it
 // concerns: the drive of its scope, or all of them.
-func (m *Manager) Search(ctx context.Context, req *Request) Found {
-	var f Found
+func (m *Manager) Search(ctx context.Context, req *Request) (f Found) {
 	defer m.noteSearch(req)()
+	// The folder as the volume holding it names it: one reached through
+	// a part of a volume mounted elsewhere is searched where it is, and
+	// what is found told of by the path asked with.
+	scope, mapped := req.Scope, true
+	if scope != "" {
+		if scope, mapped = realPath(req.Scope); !mapped {
+			return Found{Uncovered: true}
+		}
+		if scope != req.Scope {
+			sub := *req
+			sub.Scope = scope
+			defer func(asked, real string) {
+				for i := range f.Results {
+					f.Results[i].Path = asked + f.Results[i].Path[len(real):]
+				}
+			}(strings.TrimRight(req.Scope, seps), strings.TrimRight(scope, seps))
+			req = &sub
+		}
+	}
 	m.mu.Lock()
 	var drives []*drive
 	for _, k := range m.order {
 		d := m.drives[k]
-		if req.Scope != "" {
-			if _, ok := relTo(d.info.Root, req.Scope); !ok {
+		if scope != "" {
+			if _, ok := relTo(d.info.Root, scope); !ok {
 				continue
 			}
 		}
 		drives = append(drives, d)
 	}
 	m.mu.Unlock()
+	if scope != "" {
+		drives = holding(drives, scope)
+		if len(drives) == 1 && drives[0].unreadAt(scope) {
+			// In a folder the index notes and does not read.
+			f.Uncovered = true
+			return f
+		}
+	} else if q := req.Query; q != nil && q.Path != nil && q.Path.Exact != "" {
+		// A path that says where it starts is looked for on the volume
+		// that holds it, where volumes are mounted one in another.
+		var under []*drive
+		for _, d := range drives {
+			if _, ok := relTo(d.info.Root, q.Path.Exact); ok {
+				under = append(under, d)
+			}
+		}
+		if held := holding(under, q.Path.Exact); len(held) > 0 && len(held) < len(under) {
+			drives = held
+		}
+	}
 	covered := false
 	for _, d := range drives {
 		switch State(d.state.Load()) {
@@ -643,10 +696,11 @@ func (m *Manager) Search(ctx context.Context, req *Request) Found {
 		}
 		d.mu.RUnlock()
 		if ctx.Err() != nil {
-			return Found{}
+			f = Found{}
+			return f
 		}
 	}
-	f.Uncovered = req.Scope != "" && !covered
+	f.Uncovered = scope != "" && !covered
 	var dropped int
 	f.Results, dropped = m.byTargets(req, f.Results)
 	f.Total -= dropped
@@ -661,15 +715,58 @@ func (m *Manager) Search(ctx context.Context, req *Request) Found {
 
 // relTo is a path's part under a root, and whether it is under it.
 func relTo(root, path string) (string, bool) {
-	root = strings.TrimRight(root, `\`)
-	if len(path) < len(root) || !strings.EqualFold(path[:len(root)], root) {
+	root = strings.TrimRight(root, seps)
+	if len(path) < len(root) || !samePath(path[:len(root)], root) {
 		return "", false
 	}
 	rest := path[len(root):]
-	if rest != "" && rest[0] != '\\' {
+	if rest != "" && rest[0] != sep {
 		return "", false
 	}
-	return strings.Trim(rest, `\`), true
+	return strings.Trim(rest, seps), true
+}
+
+// unreadAt reports whether a folder is one the drive's index does not
+// read, or is in one: nothing under it is in the index.
+func (d *drive) unreadAt(path string) bool {
+	skip := skipOf(d.info.Root, d.m.currentRules())
+	if skip == nil {
+		return false
+	}
+	root := strings.TrimRight(d.info.Root, seps)
+	path = strings.TrimRight(path, seps)
+	for len(path) > len(root) {
+		if skip(path) {
+			return true
+		}
+		i := strings.LastIndexByte(path, sep)
+		if i < 0 {
+			break
+		}
+		path = path[:i]
+	}
+	return false
+}
+
+// holding are, of the drives a path is under the roots of, those that
+// hold it: where a file system is mounted inside another, the one whose
+// root is nearest the path, and none when something not indexed is
+// mounted nearer still.
+func holding(drives []*drive, path string) []*drive {
+	mount, ok := holder(path)
+	if !ok || len(drives) == 0 {
+		return drives
+	}
+	best := drives[0]
+	for _, d := range drives[1:] {
+		if len(d.info.Root) > len(best.info.Root) {
+			best = d
+		}
+	}
+	if len(strings.TrimRight(mount, seps)) > len(strings.TrimRight(best.info.Root, seps)) {
+		return nil
+	}
+	return []*drive{best}
 }
 
 // folderTTL is how long the index of a folder made for a search is kept.
@@ -683,7 +780,7 @@ func (m *Manager) SearchFolder(ctx context.Context, req *Request) (Found, error)
 }
 
 func (m *Manager) searchFolder(ctx context.Context, req *Request, again bool) (Found, error) {
-	key := rootKey(strings.TrimRight(req.Scope, `\`) + `\`)
+	key := rootKey(req.Scope)
 	defer m.noteSearch(req)()
 	m.mu.Lock()
 	var fi *folderIndex
@@ -715,10 +812,10 @@ func (m *Manager) searchFolder(ctx context.Context, req *Request, again bool) (F
 		// Read whether or not this search waits for it: the next one may.
 		go func() {
 			defer close(fi.ready)
-			root := strings.TrimRight(req.Scope, `\`) + `\`
+			root := strings.TrimRight(req.Scope, seps) + seps
 			sc := NewScratch(m.cfg.Dir)
 			defer sc.Close()
-			scans, rootID, err := Walk(context.Background(), root, WalkOptions{Scratch: sc})
+			scans, rootID, err := Walk(context.Background(), root, WalkOptions{Scratch: sc, Skip: skipOf(root, rules)})
 			if err == nil {
 				var ix *Index
 				if m.cfg.Dir != "" && os.MkdirAll(m.cfg.Dir, 0o755) == nil {
@@ -825,6 +922,11 @@ type Standing struct {
 
 // Lookup is a file as the index of its drive has it, by its path.
 func (m *Manager) Lookup(path string) (Result, Standing, bool) {
+	asked := path
+	path, mapped := realPath(path)
+	if !mapped {
+		return Result{}, Standing{}, false
+	}
 	m.mu.Lock()
 	drives := make([]*drive, 0, len(m.drives))
 	for _, d := range m.drives {
@@ -833,11 +935,13 @@ func (m *Manager) Lookup(path string) (Result, Standing, bool) {
 		}
 	}
 	m.mu.Unlock()
+	drives = holding(drives, path)
 	for _, d := range drives {
 		d.mu.RLock()
 		if v := d.view; v != nil {
 			if ref, ok := v.Resolve(path); ok && ref != 0 {
 				r := v.resultOf(ref)
+				r.Path = asked
 				marks := v.marksOf(ref)
 				d.mu.RUnlock()
 				return r, Standing{marks&markLow != 0, marks&markExcluded != 0, marks&markHidden != 0}, true
@@ -919,7 +1023,7 @@ func (d *drive) run(ctx context.Context) {
 	// on: before the drive is read, so that nothing between is missed.
 	var feed *pathFeed
 	if !d.info.Journal {
-		if feed = newPathFeed(d.info.Root); feed != nil {
+		if feed = newPathFeed(d.info.Root, skipOf(d.info.Root, m.currentRules())); feed != nil {
 			defer d.hold(feed.Close)()
 		}
 	}
@@ -944,7 +1048,7 @@ func (d *drive) run(ctx context.Context) {
 	if ix, err := m.store.Load(d.key); err == nil {
 		// One written before files without the system's names were given
 		// numbers to find them by cannot be followed: read again.
-		if ix.Meta.Serial == d.info.Serial && strings.EqualFold(ix.Root, d.info.Root) && (len(ix.byRec) > 0 || ix.n <= 1) {
+		if ix.Meta.Serial == d.info.Serial && samePath(ix.Root, d.info.Root) && (len(ix.byRec) > 0 || ix.n <= 1) {
 			v := NewView(ix, m.currentRules())
 			d.mu.Lock()
 			d.view, d.usn = v, ix.Meta.NextUSN
@@ -1051,10 +1155,6 @@ func (d *drive) letGo() {
 	}
 }
 
-// staleAfter is how old an index nothing keeps up to date may be before
-// its drive is read again: reading such a drive may take minutes.
-const staleAfter = 6 * time.Hour
-
 // read reads the drive whole and makes its index of what is found.
 func (d *drive) read(ctx context.Context, j follower) error {
 	m := d.m
@@ -1091,12 +1191,34 @@ func (d *drive) read(ctx context.Context, j follower) error {
 	// first: the program's own memory holds neither.
 	sc := NewScratch(m.cfg.Dir)
 	defer sc.Close()
-	scans, rootID, table, err := readDrive(ctx, d.info, &d.seen, sc)
+	scans, rootID, table, err := readDrive(ctx, d.info, &d.seen, sc, m.currentRules())
 	if err != nil {
 		return err
 	}
 	meta.Serial, meta.FileSystem, meta.Table = d.info.Serial, d.info.FileSystem, table
 	meta.Built, meta.Took = start.Unix(), time.Since(start).Milliseconds()
+	for _, s := range scans {
+		if !s.sums {
+			meta.Sum = 0
+			break
+		}
+		meta.Sum += s.sum
+	}
+	if meta.Sum != 0 {
+		// Read again and found as it was: the index there is the index,
+		// and its file is not written anew.
+		d.mu.Lock()
+		same := d.view != nil && d.view.Changes() == 0 && d.view.ix.Meta.Sum == meta.Sum
+		if same {
+			d.view.ix.Meta.Built = meta.Built
+		}
+		d.mu.Unlock()
+		if same {
+			d.state.Store(uint32(StateReady))
+			m.changed()
+			return nil
+		}
+	}
 	if err := d.install(rootID, scans, meta, sc); err != nil {
 		return err
 	}
@@ -1343,6 +1465,8 @@ func (d *drive) save(now bool) {
 	meta := d.view.ix.Meta
 	rootID := d.view.ix.id[0]
 	meta.NextUSN = d.usn
+	// What the drive was read as, it is no more.
+	meta.Sum = 0
 	d.mu.RUnlock()
 	// What changes while the file is written is in the journal from
 	// where the view was: none does, as this goroutine applies it.

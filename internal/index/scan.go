@@ -979,10 +979,11 @@ func (sc *scan) path() {
 				sc.list(ref, empty)
 				return
 			}
-		} else if cut := strings.LastIndexByte(pq.Exact, '\\'); cut >= 2 {
+		} else if cut := strings.LastIndexByte(pq.Exact, sep); cut >= 0 {
 			dir, last := pq.Exact[:cut], pq.Exact[cut+1:]
-			if cut == 2 {
-				dir = pq.Exact[:3]
+			if dir == "" || sep == '\\' && cut == 2 {
+				// A root is written with its separator.
+				dir = pq.Exact[:cut+1]
 			}
 			if ref, ok := v.Resolve(dir); ok && v.isDir(ref) && last != "" {
 				sc.list(ref, search.ParseText(last, sc.pOpts()))
@@ -1076,7 +1077,7 @@ func (sc *scan) fill(out []Result, lo, hi int) {
 		if !ok {
 			buf = v.appendPath(buf[:0], parent)
 			if parent != 0 {
-				buf = append(buf, '\\')
+				buf = append(buf, sep)
 			}
 			dir = string(buf)
 			dirs[parent] = dir

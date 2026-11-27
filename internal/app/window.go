@@ -2,6 +2,7 @@ package app
 
 import (
 	_ "embed"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -63,6 +64,11 @@ type Window struct {
 	ask *question
 	// pick is the question which program opens a file, while it shows.
 	pick *chooser
+	// conflict is the question what to do about a name that is taken
+	// where a file is to go, and props the properties of files, while
+	// they show.
+	conflict *conflictAsk
+	props    *propsDialog
 
 	// places and volumes are what the sidebar lists, read off the main
 	// thread; sidebarAt is when.
@@ -70,6 +76,7 @@ type Window struct {
 	// linux tells that Linux distributions are installed, and pinAfter
 	// that a pinned folder dragged over another goes after it.
 	linux     bool
+	network   bool
 	pinAfter  bool
 	sidebarAt time.Time
 
@@ -85,6 +92,8 @@ type question struct {
 	title, message string
 	confirm        string
 	yes            func()
+	// closed runs once the question is gone, however it was answered.
+	closed func()
 }
 
 // update runs fn on the main thread and draws the window again, from
@@ -142,7 +151,16 @@ func (a *App) show(w *Window) {
 	}
 	win := mygo.NewWindow(opts)
 	win.SetMinimumSize(420, 260)
-	_ = win.SetIcon(iconPNG)
+	// The icon after the window shows: reading the picture is a few
+	// hundredths of a second where the toolkit does it, and nothing shows
+	// the icon sooner.
+	time.AfterFunc(300*time.Millisecond, func() {
+		a.desk.post(func() {
+			if slices.Contains(a.windows, w) {
+				_ = win.SetIcon(iconPNG)
+			}
+		})
+	})
 	win.OnFocus(func() {
 		// The window used last is the one new folders open in.
 		a.remove(w)
@@ -440,8 +458,11 @@ func (w *Window) loadSidebar() {
 	w.sidebarAt = time.Now()
 	go func() {
 		volumes, linux := fsys.Volumes(), len(w.app.desk.distros()) > 0
+		// Windows always has a network to look at, which takes it long;
+		// elsewhere there is one when something of it is mounted.
+		network := onWindows || len(w.app.desk.computers()) > 0
 		w.update(func() {
-			w.volumes, w.linux = volumes, linux
+			w.volumes, w.linux, w.network = volumes, linux, network
 			// The nodes of the tree that are open follow what they hold.
 			for path := range w.app.side.open {
 				w.app.readKids(path)

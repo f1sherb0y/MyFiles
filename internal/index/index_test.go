@@ -11,6 +11,22 @@ import (
 	"myfiles/internal/search"
 )
 
+// here is a path of the tests, which write paths as Windows does, as the
+// system the tests run on writes it: D:\work\x is /d/work/x where paths
+// have slashes.
+func here(s string) string {
+	if sep == '\\' {
+		return s
+	}
+	if len(s) >= 3 && s[1] == ':' && s[2] == '\\' {
+		s = "/" + strings.ToLower(s[:1]) + "/" + s[3:]
+	}
+	return strings.ReplaceAll(s, `\`, "/")
+}
+
+// byDrive reports whether queries ask for drives by their letters here.
+var byDrive = sep == '\\'
+
 // tree makes a view of the files of paths under D:\, a path ending with a
 // separator a folder; a name starting with "." is hidden when hide is set.
 type tree struct {
@@ -58,13 +74,19 @@ func (t *tree) add(path string, flags uint16) uint64 {
 }
 
 func (t *tree) view(rules []Rule) *View {
-	ix := Build(`D:\`, treeRoot, []*Scan{t.scan}, true)
+	ix := Build(here(`D:\`), treeRoot, []*Scan{t.scan}, true)
+	for i := range rules {
+		rules[i].Pattern = here(rules[i].Pattern)
+	}
 	return NewView(ix, NewRules(rules, nil))
 }
 
 func find(t *testing.T, v *View, query, scope string, mod ...func(*Request)) []string {
 	t.Helper()
-	req := &Request{Query: search.ParseQuery(query, search.DefaultOptions(), ':', nil), Scope: scope, Limit: 1000}
+	if strings.Contains(query, `\`) {
+		query = here(query)
+	}
+	req := &Request{Query: search.ParseQuery(query, search.DefaultOptions(), ':', nil), Scope: here(scope), Limit: 1000}
 	for _, m := range mod {
 		m(req)
 	}
@@ -84,6 +106,10 @@ func find(t *testing.T, v *View, query, scope string, mod ...func(*Request)) []s
 
 func want(t *testing.T, got []string, paths ...string) {
 	t.Helper()
+	paths = slices.Clone(paths)
+	for i := range paths {
+		paths[i] = here(paths[i])
+	}
 	if fmt.Sprint(got) != fmt.Sprint(paths) {
 		t.Errorf("found\n  %s\nwant\n  %s", strings.Join(got, "\n  "), strings.Join(paths, "\n  "))
 	}
@@ -127,8 +153,10 @@ func TestSearchNames(t *testing.T) {
 		`D:\work\2024\deep\old report.txt`,
 	)
 	want(t, find(t, v, "cqzy", ""), `D:\music\重庆之夜.mp3`)
-	want(t, find(t, v, "d: 'main.go", ""), `D:\src\core\main.go`)
-	want(t, find(t, v, "c: main.go", ""))
+	if byDrive {
+		want(t, find(t, v, "d: 'main.go", ""), `D:\src\core\main.go`)
+		want(t, find(t, v, "c: main.go", ""))
+	}
 	want(t, find(t, v, "nothing-like-this", ""))
 	if got := find(t, v, "report", `D:\nowhere`); len(got) != 0 {
 		t.Errorf("a folder that is not there: %v", got)
@@ -144,7 +172,7 @@ func TestSearchTokens(t *testing.T) {
 	want(t, find(t, v, "report ::2024", ""), `D:\work\2024\report-final.docx`, `D:\work\2024\deep\old report.txt`)
 	// The largest first: sizes follow the length of names here.
 	got := find(t, v, "main :S-", "")
-	if len(got) == 0 || got[0] != `D:\src\core\main_test.go` {
+	if len(got) == 0 || got[0] != here(`D:\src\core\main_test.go`) {
 		t.Errorf("by size: %v", got)
 	}
 	want(t, find(t, v, "main :nonsense", ""))
@@ -203,14 +231,14 @@ func TestHidden(t *testing.T) {
 
 func TestBoost(t *testing.T) {
 	v := sample().view(nil)
-	fav := func(r *Request) { r.Favorites = []string{`D:\work\2024\report-final.docx`} }
-	if got := find(t, v, "report", "", fav); got[0] != `D:\work\2024\report-final.docx` {
+	fav := func(r *Request) { r.Favorites = []string{here(`D:\work\2024\report-final.docx`)} }
+	if got := find(t, v, "report", "", fav); got[0] != here(`D:\work\2024\report-final.docx`) {
 		t.Errorf("a favorite does not come first: %v", got)
 	}
 	// A file opened often comes before those that match as surely, and
 	// after those that are named as the query.
-	hist := func(r *Request) { r.History = map[string]int{`D:\work\2024\deep\old report.txt`: 600} }
-	if got := find(t, v, "report", "", hist); got[2] != `D:\work\2024\deep\old report.txt` {
+	hist := func(r *Request) { r.History = map[string]int{here(`D:\work\2024\deep\old report.txt`): 600} }
+	if got := find(t, v, "report", "", hist); got[2] != here(`D:\work\2024\deep\old report.txt`) {
 		t.Errorf("a file opened often: %v", got)
 	}
 }
@@ -221,7 +249,7 @@ func TestDelta(t *testing.T) {
 	rules := NewRules(DefaultRules(), nil)
 	id := func(path string) uint64 { return tr.ids[strings.ToLower(path)] }
 	fileID := func(path string) uint64 {
-		ref, ok := v.Resolve(path)
+		ref, ok := v.Resolve(here(path))
 		if !ok {
 			t.Fatalf("%s is not in the index", path)
 		}
@@ -235,7 +263,7 @@ func TestDelta(t *testing.T) {
 	want(t, find(t, v, "report-new", ""), `D:\work\report-new.txt`)
 	want(t, find(t, v, "report-new", `D:\work`), `D:\work\report-new.txt`)
 	want(t, find(t, v, "report-new", `D:\src`))
-	if ref, ok := v.Resolve(`D:\work\report-new.txt`); !ok || v.Path(ref) != `D:\work\report-new.txt` {
+	if ref, ok := v.Resolve(here(`D:\work\report-new.txt`)); !ok || v.Path(ref) != here(`D:\work\report-new.txt`) {
 		t.Error("the file made is not found by its path")
 	}
 

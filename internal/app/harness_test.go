@@ -492,3 +492,22 @@ func (d *fakeDesk) emptyTrash(shell.Window) error {
 	d.note("empty the bin")
 	return nil
 }
+
+// cutOnClipboard tells whether the clipboard's files are marked as cut,
+// as the system's file manager marks them, and markedOnClipboard whether
+// they carry a mark at all.
+func (h *harness) cutOnClipboard() bool {
+	return shell.WasCut(func(format string) []byte {
+		mark, _ := h.desk.data.Read(transfer.Format(format))
+		return mark
+	})
+}
+
+func (h *harness) markedOnClipboard() bool {
+	for _, f := range shell.CutFormats() {
+		if mark, _ := h.desk.data.Read(transfer.Format(f)); len(mark) > 0 {
+			return true
+		}
+	}
+	return false
+}

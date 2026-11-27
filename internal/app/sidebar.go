@@ -87,7 +87,9 @@ func (w *Window) sidebar(c *ui.Context) {
 			}
 			ui.Divider(c).MarginY(6)
 			w.tree(c, fsys.Computer, 0, at)
-			w.tree(c, shell.Network, 0, at)
+			if w.network {
+				w.tree(c, shell.Network, 0, at)
+			}
 			if w.linux {
 				w.tree(c, shell.Linux, 0, at)
 			}
@@ -107,7 +109,7 @@ func (w *Window) tree(c *ui.Context, path string, depth int, at string) {
 	row := sideRow{path: path, depth: depth, arrow: true, open: a.side.open[path]}
 	switch {
 	case path == fsys.Computer:
-		row.name = locales.ThisPC()
+		row.name = wordComputer()
 	case strings.HasPrefix(path, "::"):
 		row.name = a.nameOf(path)
 		if row.name == "" && path == shell.Linux {
@@ -115,6 +117,11 @@ func (w *Window) tree(c *ui.Context, path string, depth int, at string) {
 		}
 	default:
 		row.name = treeName(path)
+		if !onWindows && strings.Contains(path, "/gvfs/") {
+			// A share the desktop mounted, by what it is rather than by
+			// the name it is mounted under.
+			row.name = a.nameOf(path)
+		}
 		if v := w.volume(path); v != nil {
 			row.name = v.Title()
 			if v.Ready && v.Total > 0 {
@@ -324,7 +331,7 @@ func (w *Window) sideMenu(m *ui.Menu, r sideRow) {
 func placeTip(path, note string) string {
 	switch {
 	case path == fsys.Computer:
-		return locales.ThisPC()
+		return wordComputer()
 	case strings.HasPrefix(path, "::"):
 		return ""
 	case note != "":

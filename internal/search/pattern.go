@@ -102,7 +102,7 @@ func Parse(query string, opts Options) *Pattern {
 	var terms []string
 	for _, raw := range strings.Fields(query) {
 		r := []rune(raw)
-		if len(r) >= 2 && unicode.IsLetter(r[0]) && r[1] == ':' {
+		if drives && len(r) >= 2 && unicode.IsLetter(r[0]) && r[1] == ':' {
 			drive = unicode.ToLower(r[0])
 			if len(r) > 2 {
 				terms = append(terms, string(r[2:]))

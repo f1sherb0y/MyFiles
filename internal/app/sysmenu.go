@@ -87,12 +87,16 @@ func (w *Window) more(m *ui.Menu, t *Tab, background bool) {
 			m.Item(locales.MenuMoreFailed()).Disabled(true)
 		case !sm.loaded:
 			m.Item(locales.MenuLoading()).Disabled(true)
+		case len(sm.items) == 0 && !shell.HasContextMenu:
+			m.Item(locales.MenuMoreNone()).Disabled(true)
 		default:
 			w.sysItems(m, sm, sm.items)
 		}
-		m.Separator()
-		if m.Item(locales.MenuSystem()).Chosen() {
-			w.systemMenu(t, background)
+		if shell.HasContextMenu {
+			m.Separator()
+			if m.Item(locales.MenuSystem()).Chosen() {
+				w.systemMenu(t, background)
+			}
 		}
 	})
 }
@@ -106,7 +110,7 @@ func (w *Window) sysItems(m *ui.Menu, sm *sysMenu, items []sysItem) {
 			m.Separator()
 		case it.Sub != 0:
 			sub := it.Sub
-			item := m.Submenu(it.Text, func(m *ui.Menu) {
+			item := m.Submenu(verbText(it.Verb, it.Text), func(m *ui.Menu) {
 				if items, ok := w.sysSub(sm, sub); ok {
 					w.sysItems(m, sm, items)
 				} else {
@@ -117,7 +121,7 @@ func (w *Window) sysItems(m *ui.Menu, sm *sysMenu, items []sysItem) {
 				item.Icon(it.icon)
 			}
 		default:
-			item := m.Item(it.Text).ID("sys" + strconv.Itoa(it.ID)).Disabled(it.Disabled)
+			item := m.Item(verbText(it.Verb, it.Text)).ID("sys" + strconv.Itoa(it.ID)).Disabled(it.Disabled)
 			if it.Checked {
 				item.Checked(true)
 			}

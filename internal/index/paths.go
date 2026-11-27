@@ -50,8 +50,8 @@ type pathFeed struct {
 // on telling them one by one.
 const feedAtMost = 200_000
 
-func newPathFeed(root string) *pathFeed {
-	w, err := openWatcher(root)
+func newPathFeed(root string, skip func(path string) bool) *pathFeed {
+	w, err := openWatcher(root, skip)
 	if err != nil {
 		return nil
 	}
@@ -95,6 +95,13 @@ func (f *pathFeed) take() (evs []pathEvent, lost bool, err error) {
 
 func (f *pathFeed) Close() { f.w.Close() }
 
+// partial reports whether the watcher hears of some of the root's
+// folders only.
+func (f *pathFeed) partial() bool {
+	p, ok := f.w.(interface{ partial() bool })
+	return ok && p.partial()
+}
+
 // rereadAfter is the least time between two readings of a drive whose
 // changes were lost: a drive busier than can be followed is not read over
 // and over.
@@ -113,6 +120,7 @@ func (d *drive) followPaths(ctx context.Context, f *pathFeed, fresh bool) (again
 	stale := time.NewTimer(staleAfter)
 	defer stale.Stop()
 	d.live.Store(true)
+	d.partial.Store(f.partial())
 	d.m.changed()
 	for {
 		select {
@@ -156,6 +164,10 @@ func (d *drive) followPaths(ctx context.Context, f *pathFeed, fresh bool) (again
 			}
 			fresh = false
 			d.applyPaths(ctx, evs)
+			if p := f.partial(); p != d.partial.Load() {
+				d.partial.Store(p)
+				d.m.changed()
+			}
 		}
 	}
 }
@@ -165,8 +177,8 @@ func (d *drive) applyPaths(ctx context.Context, evs []pathEvent) {
 	if len(evs) == 0 {
 		return
 	}
-	root := strings.TrimRight(d.info.Root, `\`)
-	abs := func(rel string) string { return root + `\` + rel }
+	root := strings.TrimRight(d.info.Root, seps)
+	abs := func(rel string) string { return root + seps + rel }
 	// Each file asked once, as it is now, before the index is held.
 	stats := make(map[string]*pathStat, len(evs))
 	for _, ev := range evs {
@@ -197,7 +209,7 @@ func (d *drive) applyPaths(ctx context.Context, evs []pathEvent) {
 	var put func(rel string, c Change, id uint64, depth int) bool
 	put = func(rel string, c Change, id uint64, depth int) bool {
 		dir := ""
-		if i := strings.LastIndexByte(rel, '\\'); i >= 0 {
+		if i := strings.LastIndexByte(rel, sep); i >= 0 {
 			dir = rel[:i]
 		}
 		c.Parent = v.ix.id[0]
@@ -282,7 +294,7 @@ func (d *drive) applyPaths(ctx context.Context, evs []pathEvent) {
 		// One read with the folder it is in is read.
 		inside := false
 		for _, above := range made[:i] {
-			inside = inside || strings.HasPrefix(rel, above+`\`)
+			inside = inside || strings.HasPrefix(rel, above+seps)
 		}
 		if !inside {
 			touched = d.takeIn(ctx, abs(rel), rules) || touched
@@ -305,7 +317,7 @@ type pathStat struct {
 func (d *drive) takeIn(ctx context.Context, path string, rules *Rules) bool {
 	sc := NewScratch(d.m.cfg.Dir)
 	defer sc.Close()
-	scans, rootID, err := Walk(ctx, path, WalkOptions{Scratch: sc, Workers: 2})
+	scans, rootID, err := Walk(ctx, path, WalkOptions{Scratch: sc, Workers: 2, Skip: skipOf(d.info.Root, rules)})
 	if err != nil {
 		return false
 	}

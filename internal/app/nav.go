@@ -414,18 +414,19 @@ func (a *App) renamed(from, to string) {
 	for {
 		pf, okf := fsys.Parent(from)
 		pt, okt := fsys.Parent(to)
-		if !okf || !okt || !strings.EqualFold(fsys.Base(from), fsys.Base(to)) {
+		if !okf || !okt || !fsys.SameName(fsys.Base(from), fsys.Base(to)) {
 			break
 		}
 		from, to = pf, pt
 	}
-	under := strings.ToLower(strings.TrimRight(from, `\`)) + `\`
+	sep := string(fsys.Sep)
+	under := fsys.Fold(strings.TrimRight(from, sep)) + sep
 	move := func(path string) string {
-		switch lower := strings.ToLower(path); {
-		case lower+`\` == under:
+		switch folded := fsys.Fold(path); {
+		case folded+sep == under:
 			return to
-		case strings.HasPrefix(lower, under):
-			return strings.TrimRight(to, `\`) + `\` + path[len(under):]
+		case strings.HasPrefix(folded, under):
+			return strings.TrimRight(to, sep) + sep + path[len(under):]
 		}
 		return path
 	}

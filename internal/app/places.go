@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"myfiles/cmd/myfiles/locales"
 	"myfiles/internal/config"
 	"myfiles/internal/fsys"
 	"myfiles/internal/shell"
@@ -84,10 +85,10 @@ func (a *App) ofSystem(path string) bool {
 	if p.own == nil {
 		p.own = map[string]bool{}
 		for _, place := range fsys.Places() {
-			p.own[strings.ToLower(strings.TrimRight(place.Path, `\`))] = true
+			p.own[fsys.Fold(place.Path)] = true
 		}
 	}
-	return p.own[strings.ToLower(strings.TrimRight(path, `\`))]
+	return p.own[fsys.Fold(path)]
 }
 
 // importPins makes the folders pinned those the system's file manager has
@@ -282,9 +283,21 @@ func (a *App) nameOf(path string) string {
 		return name
 	}
 	if strings.HasPrefix(path, "::") {
+		// A place the system has no name for: the program's.
+		switch path {
+		case shell.RecycleBin:
+			return wordTrash()
+		case shell.Network:
+			return locales.Network()
+		case fsys.Computer:
+			return wordComputer()
+		}
 		return ""
 	}
-	return strings.TrimSuffix(fsys.Base(path), `\`)
+	if base := fsys.Base(path); len(base) > 1 {
+		return strings.TrimSuffix(base, string(fsys.Sep))
+	}
+	return fsys.Base(path)
 }
 
 // toggle opens a node of the tree, reading what it holds, or closes it.
@@ -364,7 +377,7 @@ func (a *App) kids(path string, showHidden bool) ([]string, error) {
 		names, err := a.desk.shares(path)
 		var out []string
 		for _, name := range names {
-			out = append(out, path+`\`+name+`\`)
+			out = append(out, path+string(fsys.Sep)+name+string(fsys.Sep))
 		}
 		return out, err
 	}
@@ -401,7 +414,7 @@ func (a *App) listed(path string, l *loaded) {
 // isComputer tells a computer of the network, `\\NAME`, which is no
 // folder, from the folders it shares.
 func isComputer(path string) bool {
-	return strings.HasPrefix(path, `\\`) && !strings.Contains(path[2:], `\`)
+	return fsys.Sep == '\\' && strings.HasPrefix(path, `\\`) && !strings.Contains(path[2:], `\`)
 }
 
 // holdsFolders tells whether a row of the sidebar is a place of the

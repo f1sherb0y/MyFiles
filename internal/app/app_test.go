@@ -260,9 +260,8 @@ func TestCopyCutPasteBetweenTabs(t *testing.T) {
 	h.click("a.txt")
 	h.key(ui.Cmd, ui.KeyC)
 	files, _ := h.desk.data.Files()
-	mark, _ := h.desk.data.Read(shell.CutFormat)
-	if !reflect.DeepEqual(files, []string{h.path("src/a.txt")}) || shell.IsCut(mark) || len(mark) == 0 {
-		t.Fatalf("clipboard after copy: %v, cut mark %v", files, mark)
+	if !reflect.DeepEqual(files, []string{h.path("src/a.txt")}) || h.cutOnClipboard() || !h.markedOnClipboard() {
+		t.Fatalf("clipboard after copy: %v, cut %v, marked %v", files, h.cutOnClipboard(), h.markedOnClipboard())
 	}
 	h.w.show(dst.ID)
 	h.settle()
@@ -279,9 +278,8 @@ func TestCopyCutPasteBetweenTabs(t *testing.T) {
 	h.settle()
 	h.click("b.txt")
 	h.key(ui.Cmd, ui.KeyX)
-	mark, _ = h.desk.data.Read(shell.CutFormat)
-	if !shell.IsCut(mark) || !h.a.cut[h.path("src/b.txt")] {
-		t.Fatalf("after cut: mark %v, cut %v", mark, h.a.cut)
+	if !h.cutOnClipboard() || !h.a.cut[h.path("src/b.txt")] {
+		t.Fatalf("after cut: marked cut %v, cut %v", h.cutOnClipboard(), h.a.cut)
 	}
 	h.w.show(dst.ID)
 	h.settle()
@@ -295,7 +293,11 @@ func TestCopyCutPasteBetweenTabs(t *testing.T) {
 
 	// What the system's file manager cut pastes as a move here too.
 	other, _ := transfer.FileData(h.path("src/a.txt"))
-	_ = h.desk.write(transfer.New(append(other.Items(), transfer.NewItem(transfer.Bytes(shell.CutFormat, shell.CutData(true))))...), nil)
+	items := other.Items()
+	for _, m := range shell.CutMarks([]string{h.path("src/a.txt")}, true) {
+		items = append(items, transfer.NewItem(transfer.Bytes(transfer.Format(m.Format), m.Data)))
+	}
+	_ = h.desk.write(transfer.New(items...), nil)
 	h.w.show(src.ID)
 	h.settle()
 	h.w.newFolder(src)
@@ -607,7 +609,7 @@ func TestDefaultFailureStillOpensFile(t *testing.T) {
 		return slices.Contains(h.desk.launches(), "open "+h.path("one.pic")+" in painter.exe")
 	})
 	h.wait("the Windows default error", func() bool {
-		return strings.Contains(h.w.status, "Could not set the Windows default for .pic: test association denied")
+		return strings.Contains(h.w.status, wordDefaultFailed(".pic", "test association denied"))
 	})
 	if h.a.set.OpenWith[".pic"] != "painter.exe" {
 		t.Fatal("lost the local choice after a system association failure")
@@ -1035,6 +1037,10 @@ func TestSidebar(t *testing.T) {
 		t.Error("the node closed is still kept open")
 	}
 
+	if !onWindows {
+		// Elsewhere what the network shares is mounted, as folders are.
+		return
+	}
 	// The network's computers are no folders: their shares are.
 	if !isComputer(`\\NAS`) || isComputer(`\\NAS\public\`) || holdsFolders(`\\NAS`) || !holdsFolders(`\\NAS\public\`) || holdsFolders(shell.RecycleBin) {
 		t.Error("computers, shares and places are told apart wrongly")

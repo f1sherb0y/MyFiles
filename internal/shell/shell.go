@@ -391,17 +391,191 @@ func DefaultFileManager(exe string) Default { return defaultFileManager(exe) }
 // changes the current user's settings alone, and needs no elevation.
 func SetDefaultFileManager(exe string, d Default) error { return setDefaultFileManager(exe, d) }
 
-// CutFormat is the clipboard format that says whether files on the
-// clipboard were cut or copied, and CutData its content: what the
-// system's file manager writes and reads, so that files cut here paste
-// there as a move and the other way around.
-const CutFormat = cutFormat
+// Mark is something put on the clipboard beside files to say whether they
+// were cut or copied: a format the system's file manager reads, and its
+// content.
+type Mark struct {
+	Format string
+	Data   []byte
+}
 
-// CutData is the content of CutFormat for files cut, or copied.
-func CutData(cut bool) []byte { return cutData(cut) }
+// CutMarks are the marks that go on the clipboard with files cut, or
+// copied: what the system's file managers write and read, so that files
+// cut here paste there as a move and the other way around. Some name the
+// files again, so the paths are given.
+func CutMarks(paths []string, cut bool) []Mark { return cutMarks(paths, cut) }
 
-// IsCut reads the content of CutFormat, and false when there is none.
-func IsCut(data []byte) bool { return isCut(data) }
+// CutFormats are the formats of the marks, to read from a clipboard.
+func CutFormats() []string { return cutFormats() }
+
+// WasCut reports whether the marks on a clipboard say its files were cut:
+// read gives the content of a format, nil for one that is not there.
+func WasCut(read func(format string) []byte) bool { return wasCut(read) }
+
+// HasContextMenu tells whether the system has a context menu of its own
+// for files, which ContextMenu shows, and HasProperties whether it has a
+// window of their properties, which Properties shows. Where it has none
+// the program shows its own.
+const (
+	HasContextMenu = hasContextMenu
+	HasProperties  = hasProperties
+)
+
+// Host is what the package asks of the program on a system that shows
+// nothing of its own while files are copied, moved and deleted: Windows
+// has a window for the progress and asks about names that are taken, and
+// there none of this is called.
+type Host struct {
+	// Conflict asks what to do about a name that is taken where a file
+	// is to go.
+	Conflict func(Conflict) Resolution
+	// Progress tells how an operation goes: a few times a second, and
+	// once with Finished when it ended.
+	Progress func(Progress)
+	// DeleteForGood asks whether to delete for good a file that cannot go
+	// to the trash, as one on a disk that has none: asked once for all
+	// such of an operation.
+	DeleteForGood func(name string) bool
+}
+
+// SetHost gives the package the program's answers. Call it once, before
+// any operation.
+func SetHost(h Host) { host = h }
+
+var host Host
+
+// Conflict is a file that is to go where another is.
+type Conflict struct {
+	// Source is what is copied or moved, and Target what is there.
+	Source, Target string
+	// Dir is set when both are directories, which are merged rather than
+	// replaced.
+	Dir bool
+	// SourceSize and SourceTime are the source's size and when it was
+	// last written, in nanoseconds since 1970; TargetSize and TargetTime
+	// the target's.
+	SourceSize, TargetSize int64
+	SourceTime, TargetTime int64
+	// More is set when other files of the operation are still to come:
+	// an answer may be for all of them.
+	More bool
+}
+
+// Answer is what to do about a conflict.
+type Answer uint8
+
+const (
+	// AnswerCancel gives the whole operation up.
+	AnswerCancel Answer = iota
+	// AnswerReplace puts the source in the target's place: for
+	// directories, it puts what the source holds into the target.
+	AnswerReplace
+	// AnswerSkip leaves the target, and the source where it is.
+	AnswerSkip
+	// AnswerKeepBoth gives what arrives another name.
+	AnswerKeepBoth
+)
+
+// Resolution is the answer to a conflict, for it alone or, with All, for
+// every one that follows in the operation.
+type Resolution struct {
+	Answer Answer
+	All    bool
+}
+
+// OpKind is what an operation does.
+type OpKind uint8
+
+const (
+	OpCopy OpKind = iota
+	OpMove
+	OpDelete
+	OpTrash
+)
+
+// Progress is how far an operation is.
+type Progress struct {
+	// ID tells the operation from others running.
+	ID   uint64
+	Kind OpKind
+	// Name is the file being worked on, and To the directory files go to.
+	Name, To string
+	// Bytes of Total are done, and Files of Count; Total and Count grow
+	// while the files are still being counted.
+	Bytes, Total int64
+	Files, Count int
+	Finished     bool
+	// Cancel gives the operation up; what was done stays done.
+	Cancel func()
+}
+
+// Details is what the system knows of a file beyond its listing, for a
+// window of its properties.
+type Details struct {
+	// Kind is what the system calls the file's type, and MIME the type's
+	// own name.
+	Kind, MIME string
+	// Target is where a link leads, "" for what is none.
+	Target string
+	// Mode is who may do what with it, as "rwxr-xr-x", and Owner and
+	// Group whose it is.
+	Mode, Owner, Group string
+	// Modified, Created and Accessed are in nanoseconds since 1970, 0
+	// for what the file system does not tell.
+	Size                        int64
+	Modified, Created, Accessed int64
+	Dir                         bool
+	// Volume is where the file system holding it is mounted, FileSystem
+	// its kind, and Free and Total its room in bytes.
+	Volume, FileSystem string
+	Free, Total        int64
+}
+
+// Describe tells of a file what a window of properties shows, where the
+// system has no such window (HasProperties).
+func Describe(path string) (Details, error) { return describe(path) }
+
+// Measure adds up a directory's files: their count, and their sizes. It
+// stops when stop is closed, with what it counted so far, and tells of
+// its count now and then through progress.
+func Measure(path string, stop <-chan struct{}, progress func(files int, bytes int64)) (files int, bytes int64) {
+	return measure(path, stop, progress)
+}
+
+// Requests are what other programs ask of the system's file manager: to
+// show folders, to show files chosen in their folders, and to show files'
+// properties. The paths are clean.
+type Requests struct {
+	ShowFolders func(paths []string)
+	ShowItems   func(paths []string)
+	Properties  func(paths []string)
+}
+
+// Serve answers such requests while the program runs, where the system
+// has a way for a program to take them (the desktops' FileManager1
+// interface): they come on the main thread. It returns what stops it.
+func Serve(r Requests) (stop func()) { return serve(r) }
+
+// SetMainThread gives the package what runs a function on the thread the
+// system's interface is on, and waits for it: where starting a program
+// with the focus is asked of that thread.
+func SetMainThread(run func(func())) { onMain = run }
+
+var onMain = func(fn func()) { fn() }
+
+// HasBackground tells whether the program is one to keep running with no
+// window: where the desktop's own file manager does, to open at once.
+const HasBackground = hasBackground
+
+// SetAutostart has the program started with no window as the user logs
+// in, "exe --background", or no longer.
+func SetAutostart(exe string, on bool) error { return setAutostart(exe, on) }
+
+// Warm starts reading what the first icon waits for where that takes a
+// while, the desktop's icon theme and what draws its pictures, and
+// returns at once: called as the program starts, it is read while the
+// window is made.
+func Warm() { go warm() }
 
 // Quiet turns off the sounds the system plays for this program on its
 // own, where it can: on Windows, the click of navigation. Call it once,

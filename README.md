@@ -12,7 +12,7 @@
   <a href="https://github.com/f1sherb0y/MyFiles/releases/latest">所有版本</a>
 </p>
 
-一个快、紧凑的 Windows 文件管理器，用来替代资源管理器。界面用 [MyGo](https://github.com/egoist/mygo) 的原生 UI 在 GPU 上画，纯 Go，没有 cgo，单个 19 MB 的 exe。
+一个快、紧凑的文件管理器，Windows 和 Linux 上都能用，用来替代资源管理器（或 Thunar、Nautilus）。界面用 [MyGo](https://github.com/egoist/mygo) 的原生 UI 在 GPU 上画，纯 Go，没有 cgo，单个 19 MB 的 exe。
 
 **浏览和切换视图**
 
@@ -44,6 +44,12 @@
 
 ## 安装
 
+### Linux
+
+从 [Releases](https://github.com/f1sherb0y/MyFiles/releases/latest) 取 `.deb`、`.rpm`，或者 `install.sh` 加 `myfiles-<版本>-linux-amd64.tar.gz`（`sh install.sh myfiles-…tar.gz`，装到 `~/.local/myfiles.app`，命令是 `~/.local/bin/myfiles`，不需要 root；`sh install.sh --uninstall` 卸载）。自己构建见下面。运行时只需要 GTK 3（桌面上本来就有），没有 cgo。Linux 上各项功能怎么对应到桌面的规范，见 [docs/design.md](docs/design.md#linux)。
+
+### Windows
+
 下载 [MyFiles-setup-amd64.exe](https://github.com/f1sherb0y/MyFiles/releases/latest/download/MyFiles-setup-amd64.exe)（总是最新版）运行即可，只装给当前用户，不需要管理员权限；[MyFiles-portable-amd64.exe](https://github.com/f1sherb0y/MyFiles/releases/latest/download/MyFiles-portable-amd64.exe) 是免安装的单个文件。带版本号的文件和旧版本在 [Releases](https://github.com/f1sherb0y/MyFiles/releases/latest) 页。安装包没有代码签名，Windows 可能会提示「未知发布者」。
 
 ## 构建和运行
@@ -55,6 +61,15 @@
 .\build.ps1                 # 生成 bin\myfiles.exe
 .\bin\myfiles.exe D:\Code     # 打开一个文件夹
 go test ./internal/...      # 测试（不弹窗口，不出声）
+```
+
+Linux：
+
+```sh
+./tools/setup-mygo.sh       # 只需一次，同上
+./build.sh                  # 生成 bin/myfiles 和 bin/dist/linux-amd64 下的 deb / rpm / tar.gz / install.sh
+./build.sh install          # 构建并装到 ~/.local
+go test ./internal/...
 ```
 
 ## 命令行
@@ -82,6 +97,8 @@ myfiles /n,D:\dir
 myfiles shell:Downloads
 myfiles file:///D:/dir
 ```
+
+Linux 上路径之外还认 `file:///…`、`trash:///`、`computer:///`、`~/…`、`$HOME/…`。
 
 MyFiles 是单实例的：再次启动只是把参数交给正在运行的那个。
 
@@ -116,10 +133,13 @@ MyFiles 是单实例的：再次启动只是把参数交给正在运行的那个
 
 设置（Ctrl+,）里有两个开关：「用 MyFiles 打开文件夹」和「Win+E 打开 MyFiles」。只改当前用户的注册表，不需要管理员权限；关掉时把原来的值原样写回。细节见 [docs/design.md](docs/design.md#默认文件管理器)。
 
+Linux 上是「用 MyFiles 打开文件夹」（`inode/directory` 的默认程序）和「别的程序“在文件夹中显示”时用 MyFiles」（`org.freedesktop.FileManager1`，Xfce 上还有首选文件管理器）；只写当前用户的配置，关掉时还原。安装本身不改默认。Xfce 上 Super+E 这类写死了 `thunar` 的快捷键也一并改成 MyFiles。设置里还有「在后台保持就绪」：关掉最后一个窗口后进程留着、登录时自动启动，再开窗口就不用等启动（`myfiles --quit` 结束它）。
+
 ## 范围之外
 
 - 控制面板这类不是目录的位置：遇到就交给资源管理器（回收站除外，它在 MyFiles 里打开）。
 - 别的程序调用「在文件夹中显示并选中」（`SHOpenFolderAndSelectItems`）时，系统直接找资源管理器的窗口，不经过文件夹关联，所以仍然是资源管理器。
+- Linux 上没有的：系统原生的右键菜单和属性页（桌面没有可以调用的；属性是 MyFiles 自己的对话框，右键菜单里有 Thunar 的自定义动作和 Nautilus 的脚本）、列出一台机器的共享（已经挂载的网络位置能看）、读 NTFS 的 MFT（见设计文档）。
 - macOS：代码按平台分好了层，能编译，但 `shell` 包在 macOS 上还是桩。
 
 ## 文档

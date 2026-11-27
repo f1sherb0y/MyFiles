@@ -19,6 +19,13 @@ func matches(t *testing.T, opts Options, query, name string) bool {
 }
 
 func TestParseDrive(t *testing.T) {
+	if !drives {
+		// No drives to ask for: "c:" is a term as any other.
+		if p := Parse("c: readme", fuzzy); p.Drive != 0 || len(p.Sets) != 2 {
+			t.Errorf("a drive is read where there are none: %q, %d sets", p.Drive, len(p.Sets))
+		}
+		return
+	}
 	for _, c := range []struct {
 		query string
 		drive rune
@@ -208,17 +215,43 @@ func TestParseQuery(t *testing.T) {
 	if len(q.Segments) != 1 {
 		t.Errorf("path segment token: %+v", q)
 	}
-	q = ParseQuery(`c\foo`, fuzzy, ':', nil)
-	if q.Path == nil || q.Path.Drive != 'c' || q.Path.Exact != `c:\foo` {
-		t.Errorf(`c\foo: %+v`, q.Path)
+	if drives {
+		q = ParseQuery(`c\foo`, fuzzy, ':', nil)
+		if q.Path == nil || q.Path.Drive != 'c' || q.Path.Exact != `c:\foo` {
+			t.Errorf(`c\foo: %+v`, q.Path)
+		}
+		q = ParseQuery(`c:\foo\bar\`, fuzzy, ':', nil)
+		if q.Path == nil || !q.Path.Listing || q.Path.Exact != `c:\foo\bar` {
+			t.Errorf(`c:\foo\bar\: %+v`, q.Path)
+		}
+		q = ParseQuery(`src/core\main`, fuzzy, ':', nil)
+		if q.Path == nil || len(q.Path.Dirs) != 2 || q.Path.File == nil {
+			t.Errorf(`src/core\main: %+v`, q.Path)
+		}
+	} else {
+		q = ParseQuery(`/Foo/Bar/`, fuzzy, ':', nil)
+		if q.Path == nil || !q.Path.Listing || q.Path.Exact != `/Foo/Bar` || q.Path.Drive != 0 {
+			t.Errorf(`/Foo/Bar/: %+v`, q.Path)
+		}
+		q = ParseQuery(`/Foo/ba`, fuzzy, ':', nil)
+		if q.Path == nil || q.Path.Listing || q.Path.Exact != `/Foo/ba` || q.Path.File == nil {
+			t.Errorf(`/Foo/ba: %+v`, q.Path)
+		}
+		q = ParseQuery(`/`, fuzzy, ':', nil)
+		if q.Path == nil || !q.Path.Listing || q.Path.Exact != `/` {
+			t.Errorf(`/: %+v`, q.Path)
+		}
+		// A backslash is the escape of a space, and no separator.
+		if q = ParseQuery(`my\ file`, fuzzy, ':', nil); q.Path != nil {
+			t.Errorf(`my\ file: %+v`, q.Path)
+		}
+		if q = ParseQuery(`c:x`, fuzzy, ':', nil); q.Path != nil || q.Pattern.Drive != 0 {
+			t.Errorf(`c:x: %+v`, q)
+		}
 	}
-	q = ParseQuery(`c:\foo\bar\`, fuzzy, ':', nil)
-	if q.Path == nil || !q.Path.Listing || q.Path.Exact != `c:\foo\bar` {
-		t.Errorf(`c:\foo\bar\: %+v`, q.Path)
-	}
-	q = ParseQuery(`src\core\main`, fuzzy, ':', nil)
-	if q.Path == nil || len(q.Path.Dirs) != 2 || q.Path.File == nil {
-		t.Errorf(`src\core\main: %+v`, q.Path)
+	q = ParseQuery("src"+string(Sep)+"core"+string(Sep)+"main", fuzzy, ':', nil)
+	if q.Path == nil || len(q.Path.Dirs) != 2 || q.Path.File == nil || q.Path.Exact != "" {
+		t.Errorf(`src, core, main: %+v`, q.Path)
 	}
 }
 

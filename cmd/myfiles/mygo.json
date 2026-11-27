@@ -4,6 +4,12 @@
   "version": "0.4.0",
   "icon": "../../internal/app/icon.png",
   "out": "../../bin/dist",
+  "linux": {
+    "comment": "A fast file manager",
+    "categories": ["System", "FileManager", "Utility"],
+    "webview": false,
+    "command": "myfiles"
+  },
   "i18n": { "dir": "locales", "source": "en" },
   "updates": {
     "publicKey": "lxkfHeY8MA3jcvpuZdAl/Bpkq2rSnjuJTaywIl5vXXw=",

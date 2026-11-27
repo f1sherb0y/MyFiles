@@ -201,10 +201,10 @@ func (t *Tab) title() string {
 func placeTitle(path string) string {
 	t := &Tab{Path: path}
 	if t.Path == fsys.Computer {
-		return locales.ThisPC()
+		return wordComputer()
 	}
 	if t.bin() {
-		return locales.RecycleBin()
+		return wordTrash()
 	}
 	// A share, or a Linux distribution, by its own name.
 	return treeName(t.Path)

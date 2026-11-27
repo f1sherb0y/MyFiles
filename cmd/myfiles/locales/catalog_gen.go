@@ -1844,6 +1844,16 @@ func (msgs Messages) IndexLive() string {
 	return Catalog.Format(msgs.locale, "indexLive", nil)
 }
 
+// IndexLivePartial says "followed in part, the rest read again from time to time"
+// in the language the app shows.
+func IndexLivePartial() string { return In(i18n.Locale()).IndexLivePartial() }
+
+// IndexLivePartial says "followed in part, the rest read again from time to time"
+// in the language of msgs.
+func (msgs Messages) IndexLivePartial() string {
+	return Catalog.Format(msgs.locale, "indexLivePartial", nil)
+}
+
 // IndexTable says "file table"
 // in the language the app shows.
 func IndexTable() string { return In(i18n.Locale()).IndexTable() }
@@ -2034,4 +2044,510 @@ func SettingsSearchPrograms() string { return In(i18n.Locale()).SettingsSearchPr
 // in the language of msgs.
 func (msgs Messages) SettingsSearchPrograms() string {
 	return Catalog.Format(msgs.locale, "settingsSearchPrograms", nil)
+}
+
+// Computer says "Computer"
+// in the language the app shows.
+func Computer() string { return In(i18n.Locale()).Computer() }
+
+// Computer says "Computer"
+// in the language of msgs.
+func (msgs Messages) Computer() string {
+	return Catalog.Format(msgs.locale, "computer", nil)
+}
+
+// Network says "Network"
+// in the language the app shows.
+func Network() string { return In(i18n.Locale()).Network() }
+
+// Network says "Network"
+// in the language of msgs.
+func (msgs Messages) Network() string {
+	return Catalog.Format(msgs.locale, "network", nil)
+}
+
+// Trash says "Trash"
+// in the language the app shows.
+func Trash() string { return In(i18n.Locale()).Trash() }
+
+// Trash says "Trash"
+// in the language of msgs.
+func (msgs Messages) Trash() string {
+	return Catalog.Format(msgs.locale, "trash", nil)
+}
+
+// TrashEmptyOther says "Empty Trash"
+// in the language the app shows.
+func TrashEmptyOther() string { return In(i18n.Locale()).TrashEmptyOther() }
+
+// TrashEmptyOther says "Empty Trash"
+// in the language of msgs.
+func (msgs Messages) TrashEmptyOther() string {
+	return Catalog.Format(msgs.locale, "trashEmptyOther", nil)
+}
+
+// TrashEmptyTitleOther says "{count, plural, one {Permanently delete the # item in the Trash?} other {Permanently delete all # items in the Trash?}}"
+// in the language the app shows.
+func TrashEmptyTitleOther(count int) string { return In(i18n.Locale()).TrashEmptyTitleOther(count) }
+
+// TrashEmptyTitleOther says "{count, plural, one {Permanently delete the # item in the Trash?} other {Permanently delete all # items in the Trash?}}"
+// in the language of msgs.
+func (msgs Messages) TrashEmptyTitleOther(count int) string {
+	return Catalog.Format(msgs.locale, "trashEmptyTitleOther", map[string]any{"count": count})
+}
+
+// TrashEmptyStateOther says "The Trash is empty"
+// in the language the app shows.
+func TrashEmptyStateOther() string { return In(i18n.Locale()).TrashEmptyStateOther() }
+
+// TrashEmptyStateOther says "The Trash is empty"
+// in the language of msgs.
+func (msgs Messages) TrashEmptyStateOther() string {
+	return Catalog.Format(msgs.locale, "trashEmptyStateOther", nil)
+}
+
+// TrashTitleOther says "Move {what} to the Trash?"
+// in the language the app shows.
+func TrashTitleOther(what string) string { return In(i18n.Locale()).TrashTitleOther(what) }
+
+// TrashTitleOther says "Move {what} to the Trash?"
+// in the language of msgs.
+func (msgs Messages) TrashTitleOther(what string) string {
+	return Catalog.Format(msgs.locale, "trashTitleOther", map[string]any{"what": what})
+}
+
+// SettingsConfirmTrashOther says "Ask before moving files to the Trash"
+// in the language the app shows.
+func SettingsConfirmTrashOther() string { return In(i18n.Locale()).SettingsConfirmTrashOther() }
+
+// SettingsConfirmTrashOther says "Ask before moving files to the Trash"
+// in the language of msgs.
+func (msgs Messages) SettingsConfirmTrashOther() string {
+	return Catalog.Format(msgs.locale, "settingsConfirmTrashOther", nil)
+}
+
+// SearchEverywhereOther says "Search this computer"
+// in the language the app shows.
+func SearchEverywhereOther() string { return In(i18n.Locale()).SearchEverywhereOther() }
+
+// SearchEverywhereOther says "Search this computer"
+// in the language of msgs.
+func (msgs Messages) SearchEverywhereOther() string {
+	return Catalog.Format(msgs.locale, "searchEverywhereOther", nil)
+}
+
+// SettingsOpenFoldersHintOther says "Folders opened from the desktop and from other programs open here instead of in the desktop's own file manager."
+// in the language the app shows.
+func SettingsOpenFoldersHintOther() string { return In(i18n.Locale()).SettingsOpenFoldersHintOther() }
+
+// SettingsOpenFoldersHintOther says "Folders opened from the desktop and from other programs open here instead of in the desktop's own file manager."
+// in the language of msgs.
+func (msgs Messages) SettingsOpenFoldersHintOther() string {
+	return Catalog.Format(msgs.locale, "settingsOpenFoldersHintOther", nil)
+}
+
+// SettingsShowInFolder says "Show files for other programs, and open with the desktop's file manager key"
+// in the language the app shows.
+func SettingsShowInFolder() string { return In(i18n.Locale()).SettingsShowInFolder() }
+
+// SettingsShowInFolder says "Show files for other programs, and open with the desktop's file manager key"
+// in the language of msgs.
+func (msgs Messages) SettingsShowInFolder() string {
+	return Catalog.Format(msgs.locale, "settingsShowInFolder", nil)
+}
+
+// SettingsBackground says "Stay ready in the background"
+// in the language the app shows.
+func SettingsBackground() string { return In(i18n.Locale()).SettingsBackground() }
+
+// SettingsBackground says "Stay ready in the background"
+// in the language of msgs.
+func (msgs Messages) SettingsBackground() string {
+	return Catalog.Format(msgs.locale, "settingsBackground", nil)
+}
+
+// SettingsBackgroundHint says "MyFiles keeps running after its last window closes, and starts when you log in: a new window opens at once, and searc…"
+// in the language the app shows.
+func SettingsBackgroundHint() string { return In(i18n.Locale()).SettingsBackgroundHint() }
+
+// SettingsBackgroundHint says "MyFiles keeps running after its last window closes, and starts when you log in: a new window opens at once, and searc…"
+// in the language of msgs.
+func (msgs Messages) SettingsBackgroundHint() string {
+	return Catalog.Format(msgs.locale, "settingsBackgroundHint", nil)
+}
+
+// SettingsDefaultHintOther says "A browser's “Show in folder” then comes to MyFiles, which the desktop starts for it when it is not running; on Xf…"
+// in the language the app shows.
+func SettingsDefaultHintOther() string { return In(i18n.Locale()).SettingsDefaultHintOther() }
+
+// SettingsDefaultHintOther says "A browser's “Show in folder” then comes to MyFiles, which the desktop starts for it when it is not running; on Xf…"
+// in the language of msgs.
+func (msgs Messages) SettingsDefaultHintOther() string {
+	return Catalog.Format(msgs.locale, "settingsDefaultHintOther", nil)
+}
+
+// SettingsIndexHintOther says "Each disk is read folder by folder, and its index kept: a search is then instant. While MyFiles runs, the folders it …"
+// in the language the app shows.
+func SettingsIndexHintOther() string { return In(i18n.Locale()).SettingsIndexHintOther() }
+
+// SettingsIndexHintOther says "Each disk is read folder by folder, and its index kept: a search is then instant. While MyFiles runs, the folders it …"
+// in the language of msgs.
+func (msgs Messages) SettingsIndexHintOther() string {
+	return Catalog.Format(msgs.locale, "settingsIndexHintOther", nil)
+}
+
+// SettingsRulesHintOther says "One a line. A path (/var/cache, ~/Downloads, $HOME/tmp), a name or pattern (node_modules, *.tmp, build/out, **/obj/**…"
+// in the language the app shows.
+func SettingsRulesHintOther() string { return In(i18n.Locale()).SettingsRulesHintOther() }
+
+// SettingsRulesHintOther says "One a line. A path (/var/cache, ~/Downloads, $HOME/tmp), a name or pattern (node_modules, *.tmp, build/out, **/obj/**…"
+// in the language of msgs.
+func (msgs Messages) SettingsRulesHintOther() string {
+	return Catalog.Format(msgs.locale, "settingsRulesHintOther", nil)
+}
+
+// ChooserDefaultFailedOther says "Could not set the default app for {ext}: {error}"
+// in the language the app shows.
+func ChooserDefaultFailedOther(ext string, error string) string {
+	return In(i18n.Locale()).ChooserDefaultFailedOther(ext, error)
+}
+
+// ChooserDefaultFailedOther says "Could not set the default app for {ext}: {error}"
+// in the language of msgs.
+func (msgs Messages) ChooserDefaultFailedOther(ext string, error string) string {
+	return Catalog.Format(msgs.locale, "chooserDefaultFailedOther", map[string]any{"ext": ext, "error": error})
+}
+
+// MenuRun says "Run as a Program"
+// in the language the app shows.
+func MenuRun() string { return In(i18n.Locale()).MenuRun() }
+
+// MenuRun says "Run as a Program"
+// in the language of msgs.
+func (msgs Messages) MenuRun() string {
+	return Catalog.Format(msgs.locale, "menuRun", nil)
+}
+
+// MenuExtract says "Extract Here"
+// in the language the app shows.
+func MenuExtract() string { return In(i18n.Locale()).MenuExtract() }
+
+// MenuExtract says "Extract Here"
+// in the language of msgs.
+func (msgs Messages) MenuExtract() string {
+	return Catalog.Format(msgs.locale, "menuExtract", nil)
+}
+
+// MenuScripts says "Scripts"
+// in the language the app shows.
+func MenuScripts() string { return In(i18n.Locale()).MenuScripts() }
+
+// MenuScripts says "Scripts"
+// in the language of msgs.
+func (msgs Messages) MenuScripts() string {
+	return Catalog.Format(msgs.locale, "menuScripts", nil)
+}
+
+// MenuCompressTo says "Compress to “{name}”"
+// in the language the app shows.
+func MenuCompressTo(name string) string { return In(i18n.Locale()).MenuCompressTo(name) }
+
+// MenuCompressTo says "Compress to “{name}”"
+// in the language of msgs.
+func (msgs Messages) MenuCompressTo(name string) string {
+	return Catalog.Format(msgs.locale, "menuCompressTo", map[string]any{"name": name})
+}
+
+// MenuMoreNone says "Nothing more for this"
+// in the language the app shows.
+func MenuMoreNone() string { return In(i18n.Locale()).MenuMoreNone() }
+
+// MenuMoreNone says "Nothing more for this"
+// in the language of msgs.
+func (msgs Messages) MenuMoreNone() string {
+	return Catalog.Format(msgs.locale, "menuMoreNone", nil)
+}
+
+// NoTrashTitle says "“{name}” can't be moved to the Trash"
+// in the language the app shows.
+func NoTrashTitle(name string) string { return In(i18n.Locale()).NoTrashTitle(name) }
+
+// NoTrashTitle says "“{name}” can't be moved to the Trash"
+// in the language of msgs.
+func (msgs Messages) NoTrashTitle(name string) string {
+	return Catalog.Format(msgs.locale, "noTrashTitle", map[string]any{"name": name})
+}
+
+// NoTrashMessage says "The disk it is on has no trash. Delete it permanently, with any other such files? This can't be undone."
+// in the language the app shows.
+func NoTrashMessage() string { return In(i18n.Locale()).NoTrashMessage() }
+
+// NoTrashMessage says "The disk it is on has no trash. Delete it permanently, with any other such files? This can't be undone."
+// in the language of msgs.
+func (msgs Messages) NoTrashMessage() string {
+	return Catalog.Format(msgs.locale, "noTrashMessage", nil)
+}
+
+// ConflictTitle says "There is already a file named “{name}” here"
+// in the language the app shows.
+func ConflictTitle(name string) string { return In(i18n.Locale()).ConflictTitle(name) }
+
+// ConflictTitle says "There is already a file named “{name}” here"
+// in the language of msgs.
+func (msgs Messages) ConflictTitle(name string) string {
+	return Catalog.Format(msgs.locale, "conflictTitle", map[string]any{"name": name})
+}
+
+// ConflictFolderTitle says "There is already a folder named “{name}” here"
+// in the language the app shows.
+func ConflictFolderTitle(name string) string { return In(i18n.Locale()).ConflictFolderTitle(name) }
+
+// ConflictFolderTitle says "There is already a folder named “{name}” here"
+// in the language of msgs.
+func (msgs Messages) ConflictFolderTitle(name string) string {
+	return Catalog.Format(msgs.locale, "conflictFolderTitle", map[string]any{"name": name})
+}
+
+// ConflictFolderMessage says "Merging puts what the folder you are bringing holds into the one that is here. Files of the same name are asked about…"
+// in the language the app shows.
+func ConflictFolderMessage() string { return In(i18n.Locale()).ConflictFolderMessage() }
+
+// ConflictFolderMessage says "Merging puts what the folder you are bringing holds into the one that is here. Files of the same name are asked about…"
+// in the language of msgs.
+func (msgs Messages) ConflictFolderMessage() string {
+	return Catalog.Format(msgs.locale, "conflictFolderMessage", nil)
+}
+
+// ConflictThere says "The one here: {size}, {time}"
+// in the language the app shows.
+func ConflictThere(size string, time_ string) string {
+	return In(i18n.Locale()).ConflictThere(size, time_)
+}
+
+// ConflictThere says "The one here: {size}, {time}"
+// in the language of msgs.
+func (msgs Messages) ConflictThere(size string, time_ string) string {
+	return Catalog.Format(msgs.locale, "conflictThere", map[string]any{"size": size, "time": time_})
+}
+
+// ConflictArriving says "The one arriving: {size}, {time}"
+// in the language the app shows.
+func ConflictArriving(size string, time_ string) string {
+	return In(i18n.Locale()).ConflictArriving(size, time_)
+}
+
+// ConflictArriving says "The one arriving: {size}, {time}"
+// in the language of msgs.
+func (msgs Messages) ConflictArriving(size string, time_ string) string {
+	return Catalog.Format(msgs.locale, "conflictArriving", map[string]any{"size": size, "time": time_})
+}
+
+// ConflictAll says "Do the same for the conflicts that follow"
+// in the language the app shows.
+func ConflictAll() string { return In(i18n.Locale()).ConflictAll() }
+
+// ConflictAll says "Do the same for the conflicts that follow"
+// in the language of msgs.
+func (msgs Messages) ConflictAll() string {
+	return Catalog.Format(msgs.locale, "conflictAll", nil)
+}
+
+// ConflictSkip says "Skip"
+// in the language the app shows.
+func ConflictSkip() string { return In(i18n.Locale()).ConflictSkip() }
+
+// ConflictSkip says "Skip"
+// in the language of msgs.
+func (msgs Messages) ConflictSkip() string {
+	return Catalog.Format(msgs.locale, "conflictSkip", nil)
+}
+
+// ConflictKeepBoth says "Keep Both"
+// in the language the app shows.
+func ConflictKeepBoth() string { return In(i18n.Locale()).ConflictKeepBoth() }
+
+// ConflictKeepBoth says "Keep Both"
+// in the language of msgs.
+func (msgs Messages) ConflictKeepBoth() string {
+	return Catalog.Format(msgs.locale, "conflictKeepBoth", nil)
+}
+
+// ConflictReplace says "Replace"
+// in the language the app shows.
+func ConflictReplace() string { return In(i18n.Locale()).ConflictReplace() }
+
+// ConflictReplace says "Replace"
+// in the language of msgs.
+func (msgs Messages) ConflictReplace() string {
+	return Catalog.Format(msgs.locale, "conflictReplace", nil)
+}
+
+// ConflictMerge says "Merge"
+// in the language the app shows.
+func ConflictMerge() string { return In(i18n.Locale()).ConflictMerge() }
+
+// ConflictMerge says "Merge"
+// in the language of msgs.
+func (msgs Messages) ConflictMerge() string {
+	return Catalog.Format(msgs.locale, "conflictMerge", nil)
+}
+
+// OpCopying says "Copying {name}"
+// in the language the app shows.
+func OpCopying(name string) string { return In(i18n.Locale()).OpCopying(name) }
+
+// OpCopying says "Copying {name}"
+// in the language of msgs.
+func (msgs Messages) OpCopying(name string) string {
+	return Catalog.Format(msgs.locale, "opCopying", map[string]any{"name": name})
+}
+
+// OpMoving says "Moving {name}"
+// in the language the app shows.
+func OpMoving(name string) string { return In(i18n.Locale()).OpMoving(name) }
+
+// OpMoving says "Moving {name}"
+// in the language of msgs.
+func (msgs Messages) OpMoving(name string) string {
+	return Catalog.Format(msgs.locale, "opMoving", map[string]any{"name": name})
+}
+
+// OpDeleting says "Deleting {name}"
+// in the language the app shows.
+func OpDeleting(name string) string { return In(i18n.Locale()).OpDeleting(name) }
+
+// OpDeleting says "Deleting {name}"
+// in the language of msgs.
+func (msgs Messages) OpDeleting(name string) string {
+	return Catalog.Format(msgs.locale, "opDeleting", map[string]any{"name": name})
+}
+
+// OpTrashing says "Moving {name} to the Trash"
+// in the language the app shows.
+func OpTrashing(name string) string { return In(i18n.Locale()).OpTrashing(name) }
+
+// OpTrashing says "Moving {name} to the Trash"
+// in the language of msgs.
+func (msgs Messages) OpTrashing(name string) string {
+	return Catalog.Format(msgs.locale, "opTrashing", map[string]any{"name": name})
+}
+
+// OpBytes says "{done} of {total}"
+// in the language the app shows.
+func OpBytes(done string, total string) string { return In(i18n.Locale()).OpBytes(done, total) }
+
+// OpBytes says "{done} of {total}"
+// in the language of msgs.
+func (msgs Messages) OpBytes(done string, total string) string {
+	return Catalog.Format(msgs.locale, "opBytes", map[string]any{"done": done, "total": total})
+}
+
+// OpFiles says "{files, number} of {count, number}"
+// in the language the app shows.
+func OpFiles(files int, count int) string { return In(i18n.Locale()).OpFiles(files, count) }
+
+// OpFiles says "{files, number} of {count, number}"
+// in the language of msgs.
+func (msgs Messages) OpFiles(files int, count int) string {
+	return Catalog.Format(msgs.locale, "opFiles", map[string]any{"files": files, "count": count})
+}
+
+// OpMore says "{count, plural, one {and # more operation} other {and # more operations}}"
+// in the language the app shows.
+func OpMore(count int) string { return In(i18n.Locale()).OpMore(count) }
+
+// OpMore says "{count, plural, one {and # more operation} other {and # more operations}}"
+// in the language of msgs.
+func (msgs Messages) OpMore(count int) string {
+	return Catalog.Format(msgs.locale, "opMore", map[string]any{"count": count})
+}
+
+// PropsLinkTo says "Link to"
+// in the language the app shows.
+func PropsLinkTo() string { return In(i18n.Locale()).PropsLinkTo() }
+
+// PropsLinkTo says "Link to"
+// in the language of msgs.
+func (msgs Messages) PropsLinkTo() string {
+	return Catalog.Format(msgs.locale, "propsLinkTo", nil)
+}
+
+// PropsLocation says "Location"
+// in the language the app shows.
+func PropsLocation() string { return In(i18n.Locale()).PropsLocation() }
+
+// PropsLocation says "Location"
+// in the language of msgs.
+func (msgs Messages) PropsLocation() string {
+	return Catalog.Format(msgs.locale, "propsLocation", nil)
+}
+
+// PropsBytes says "{count, plural, one {# byte} other {# bytes}}"
+// in the language the app shows.
+func PropsBytes(count int) string { return In(i18n.Locale()).PropsBytes(count) }
+
+// PropsBytes says "{count, plural, one {# byte} other {# bytes}}"
+// in the language of msgs.
+func (msgs Messages) PropsBytes(count int) string {
+	return Catalog.Format(msgs.locale, "propsBytes", map[string]any{"count": count})
+}
+
+// PropsCreated says "Date created"
+// in the language the app shows.
+func PropsCreated() string { return In(i18n.Locale()).PropsCreated() }
+
+// PropsCreated says "Date created"
+// in the language of msgs.
+func (msgs Messages) PropsCreated() string {
+	return Catalog.Format(msgs.locale, "propsCreated", nil)
+}
+
+// PropsAccessed says "Date accessed"
+// in the language the app shows.
+func PropsAccessed() string { return In(i18n.Locale()).PropsAccessed() }
+
+// PropsAccessed says "Date accessed"
+// in the language of msgs.
+func (msgs Messages) PropsAccessed() string {
+	return Catalog.Format(msgs.locale, "propsAccessed", nil)
+}
+
+// PropsOwner says "Owner"
+// in the language the app shows.
+func PropsOwner() string { return In(i18n.Locale()).PropsOwner() }
+
+// PropsOwner says "Owner"
+// in the language of msgs.
+func (msgs Messages) PropsOwner() string {
+	return Catalog.Format(msgs.locale, "propsOwner", nil)
+}
+
+// PropsPermissions says "Permissions"
+// in the language the app shows.
+func PropsPermissions() string { return In(i18n.Locale()).PropsPermissions() }
+
+// PropsPermissions says "Permissions"
+// in the language of msgs.
+func (msgs Messages) PropsPermissions() string {
+	return Catalog.Format(msgs.locale, "propsPermissions", nil)
+}
+
+// PropsVolume says "Disk"
+// in the language the app shows.
+func PropsVolume() string { return In(i18n.Locale()).PropsVolume() }
+
+// PropsVolume says "Disk"
+// in the language of msgs.
+func (msgs Messages) PropsVolume() string {
+	return Catalog.Format(msgs.locale, "propsVolume", nil)
+}
+
+// Close says "Close"
+// in the language the app shows.
+func Close() string { return In(i18n.Locale()).Close() }
+
+// Close says "Close"
+// in the language of msgs.
+func (msgs Messages) Close() string {
+	return Catalog.Format(msgs.locale, "close", nil)
 }

@@ -100,13 +100,13 @@ func (w *Window) trashMenu(m *ui.Menu, t *Tab) {
 				paths = append(paths, fsys.Join(t.trash[i].From, t.trash[i].Name))
 			}
 		}
-		w.copyText(strings.Join(paths, "\r\n"))
+		w.copyText(strings.Join(paths, newline))
 	}
 }
 
 // trashFolderMenu is the context menu of the room beside the items.
 func (w *Window) trashFolderMenu(m *ui.Menu, t *Tab) {
-	if m.Item(locales.TrashEmpty()).Disabled(len(t.entries) == 0).Chosen() {
+	if m.Item(wordTrashEmpty()).Disabled(len(t.entries) == 0).Chosen() {
 		w.defer_(func() { w.emptyTrash(t) })
 	}
 	m.Separator()
@@ -171,8 +171,8 @@ func (w *Window) deleteTrashChosen(t *Tab) {
 func (w *Window) emptyTrash(t *Tab) {
 	a := w.app
 	owner := w.handle()
-	w.ask = &question{open: true, title: locales.TrashEmptyTitle(len(t.entries)), message: locales.DeleteForeverMessage(),
-		confirm: locales.TrashEmpty(), yes: func() {
+	w.ask = &question{open: true, title: wordTrashEmptyTitle(len(t.entries)), message: locales.DeleteForeverMessage(),
+		confirm: wordTrashEmpty(), yes: func() {
 			go func() {
 				err := a.desk.emptyTrash(owner)
 				w.report(err)

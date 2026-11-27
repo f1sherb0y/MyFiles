@@ -54,17 +54,28 @@ func TestLayouts(t *testing.T) {
 }
 
 func TestCutData(t *testing.T) {
-	if got := cutData(true); len(got) != 4 || got[0] != 2 || !isCut(got) {
-		t.Errorf("cutData(true) = %v, isCut %v", got, isCut(got))
+	read := func(marks []Mark) func(string) []byte {
+		return func(format string) []byte {
+			for _, m := range marks {
+				if m.Format == format {
+					return m.Data
+				}
+			}
+			return nil
+		}
 	}
-	if got := cutData(false); len(got) != 4 || got[0] != 5 || isCut(got) {
-		t.Errorf("cutData(false) = %v, isCut %v", got, isCut(got))
+	cut, copied := CutMarks(nil, true), CutMarks(nil, false)
+	if len(cut) != 1 || len(cut[0].Data) != 4 || cut[0].Data[0] != 2 || !WasCut(read(cut)) {
+		t.Errorf("the mark of a cut = %v, cut %v", cut, WasCut(read(cut)))
 	}
-	if isCut(nil) || isCut([]byte{2}) {
-		t.Error("isCut of too little data")
+	if len(copied) != 1 || len(copied[0].Data) != 4 || copied[0].Data[0] != 5 || WasCut(read(copied)) {
+		t.Errorf("the mark of a copy = %v, cut %v", copied, WasCut(read(copied)))
 	}
-	if CutFormat != "Preferred DropEffect" {
-		t.Errorf("CutFormat = %q", CutFormat)
+	if WasCut(read(nil)) || WasCut(read([]Mark{{cutFormat, []byte{2}}})) {
+		t.Error("too little data is read as a cut")
+	}
+	if f := CutFormats(); len(f) != 1 || f[0] != "Preferred DropEffect" {
+		t.Errorf("CutFormats = %q", f)
 	}
 }
 

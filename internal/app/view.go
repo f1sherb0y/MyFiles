@@ -299,10 +299,22 @@ func (w *Window) statusBar(c *ui.Context, t *Tab, corner bool) {
 		}
 		ui.Text(c, left).SingleLine().TextColor(th.TextMuted).Shrink(0)
 		ui.Spacer(c)
+		if corner || w.layout.Focus == w.paneOfTab(t) {
+			// What is being copied or deleted, once in a window.
+			w.jobsBar(c)
+		}
 		color := th.TextMuted
 		if w.status != "" {
 			color = th.Danger
 		}
 		ui.Text(c, right).SingleLine().TextColor(color).MinWidth(0)
 	})
+}
+
+// paneOfTab is the pane a tab is in, 0 for a tab in none.
+func (w *Window) paneOfTab(t *Tab) workspace.PaneID {
+	if p := w.layout.PaneOf(t.ID); p != nil {
+		return p.ID
+	}
+	return 0
 }

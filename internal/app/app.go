@@ -6,8 +6,10 @@ package app
 
 import (
 	"os"
+	"os/signal"
 	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/egoist/mygo"
@@ -108,12 +110,26 @@ type App struct {
 	refound    time.Time
 	refindTook time.Duration
 	findCols   []ui.TableColumn
+	// jobs are the copies, moves and deletions under way, where the
+	// program shows them itself.
+	jobs map[uint64]*job
 	// rulesText is what the settings' box of rules holds, read from the
 	// settings once it shows, and elevating is set while the system asks
 	// for an administrator's rights to read the drives.
 	rulesText  string
 	rulesShown bool
 	elevating  bool
+}
+
+// stays reports whether the program keeps running with no window.
+func (a *App) stays() bool { return shell.HasBackground && a.set.Background }
+
+// quit ends the program: the indexes are written as they are now.
+func (a *App) quit() {
+	if a.finder != nil {
+		a.finder.Close()
+	}
+	mygo.App.Quit()
 }
 
 // Run shows what a command line asks for and runs until the last window
@@ -127,6 +143,8 @@ func Run(cmd *cli.Command) error {
 	a.columns = ui.TableLayout{Order: a.set.ColumnOrder, Widths: a.set.Columns}
 	a.exe, _ = os.Executable()
 	shell.Quiet()
+	shell.SetHost(a.host())
+	shell.SetMainThread(mygo.RunOnMain)
 
 	solo := cmd.Bench != "" || cmd.Screenshot != "" || cmd.Ephemeral
 	a.ephemeral = solo
@@ -134,8 +152,14 @@ func Run(cmd *cli.Command) error {
 		// The running instance got the command line and shows it.
 		return nil
 	}
+	if cmd.Quit || cmd.Background && !a.stays() {
+		// None runs to end; and none is to stay.
+		return nil
+	}
 	// The GPU's driver loads while the window is made.
 	ui.Prewarm()
+	// And the desktop's icons are read.
+	shell.Warm()
 	mygo.App.SetName("MyFiles")
 	if runtime.GOOS == "windows" {
 		// No menu bar: the window has none to show, and its menus are
@@ -151,15 +175,35 @@ func Run(cmd *cli.Command) error {
 		if err != nil {
 			next = &cli.Command{}
 		}
-		a.open(next, false)
+		if next.Service || next.Background {
+			// Started for a request this instance answers already, or to
+			// be there, as it is.
+			return
+		}
+		if next.Quit {
+			a.quit()
+			return
+		}
+		// With no window, as one that stayed: as the program starts.
+		a.open(next, len(a.windows) == 0)
 	})
 	mygo.App.OnWindowAllClosed(func() {
-		// The indexes are written as they are now.
-		if a.finder != nil {
-			a.finder.Close()
+		if !solo && a.stays() {
+			// Ready for the next window, the indexes following the disks.
+			return
 		}
-		mygo.App.Quit()
+		a.quit()
 	})
+	if !solo {
+		// Asked to end, as when the user logs out with no window open: the
+		// indexes are written first.
+		ended := make(chan os.Signal, 1)
+		signal.Notify(ended, syscall.SIGTERM, os.Interrupt)
+		go func() {
+			<-ended
+			a.desk.post(a.quit)
+		}()
+	}
 	mark("run")
 	mygo.App.WhenReady(func() {
 		mark("ready")
@@ -175,7 +219,38 @@ func Run(cmd *cli.Command) error {
 		}
 		a.importPins()
 		a.startIndex()
-		a.open(cmd, true)
+		if !solo {
+			a.serve()
+		}
+		if !solo && shell.HasBackground {
+			// The desktop starts the program as the settings say, also
+			// where they were written by another copy of it.
+			on, exe := a.set.Background, a.exe
+			go shell.SetAutostart(exe, on)
+		}
+		if cmd.Background {
+			// Nothing to show until something is asked for. What the first
+			// window of a process waits for, the toolkit's styles and the
+			// GPU's driver, a window never shown has it wait for now.
+			win := mygo.NewWindow(mygo.WindowOptions{
+				Title: "MyFiles", Width: 400, Height: 300, Hidden: true,
+				TitleBarStyle: mygo.TitleBarHidden, TitleBarHeight: stripHeight,
+				Content: ui.View(func(c *ui.Context) {}),
+			})
+			time.AfterFunc(time.Second, func() { a.desk.post(win.Close) })
+		} else if cmd.Service {
+			// Started to answer another program, which says what to show:
+			// nothing until it has, and not for long.
+			time.AfterFunc(20*time.Second, func() {
+				a.desk.post(func() {
+					if len(a.windows) == 0 && !a.stays() {
+						mygo.App.Quit()
+					}
+				})
+			})
+		} else {
+			a.open(cmd, true)
+		}
 		mark("opened")
 		if !solo {
 			// Once the window shows and its folder is read: not in their
@@ -212,7 +287,7 @@ func (a *App) open(cmd *cli.Command, first bool) {
 			session = config.LoadSession()
 		}
 		if len(cmd.Targets) == 0 && session == nil {
-			if len(cmd.Delegate) > 0 && first {
+			if len(cmd.Delegate) > 0 && first && !a.stays() {
 				// Started only to show such a place: nothing of
 				// ours to show.
 				mygo.App.Quit()
@@ -272,4 +347,34 @@ func (a *App) remove(w *Window) {
 			break
 		}
 	}
+}
+
+// serve answers what other programs ask of the system's file manager,
+// where the system lets a program take that: folders to show, files to
+// show chosen in their folders, and files' properties.
+func (a *App) serve() {
+	show := func(paths []string, choose bool) {
+		cmd := &cli.Command{}
+		for _, p := range paths {
+			t := cli.Target{Path: p}
+			if parent, ok := fsys.Parent(p); choose && ok {
+				t = cli.Target{Path: parent, Select: fsys.Base(p)}
+			}
+			cmd.Targets = append(cmd.Targets, t)
+		}
+		a.open(cmd, false)
+	}
+	shell.Serve(shell.Requests{
+		ShowFolders: func(paths []string) { show(paths, false) },
+		ShowItems:   func(paths []string) { show(paths, true) },
+		Properties: func(paths []string) {
+			if len(a.windows) == 0 {
+				show(paths[:1], true)
+			}
+			if w := a.front(); w != nil {
+				w.raise()
+				w.showProperties(paths)
+			}
+		},
+	})
 }

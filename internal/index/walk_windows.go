@@ -49,42 +49,6 @@ func longPath(path string) string {
 	return `\\?\` + path
 }
 
-// WalkOptions are how a walk reads a tree.
-type WalkOptions struct {
-	// IDs keeps what the file system calls each file, which the journal
-	// of changes names files by. Without it the files are numbered as
-	// they are met.
-	IDs bool
-	// Workers is how many folders are read at once, 0 for as many as
-	// suits the machine.
-	Workers int
-	// Progress, when set, counts the files met so far.
-	Progress *atomic.Int64
-	// Scratch is where what is found is kept, nil for the program's own
-	// memory.
-	Scratch *Scratch
-}
-
-// numbers gives the files of a file system that does not name them
-// numbers of the walk's own, a goroutine a stretch at a time: from 1 on
-// with few left out, so that a table finds a file by its number as it
-// finds one of NTFS by its record.
-type numbers struct {
-	from      *atomic.Uint64
-	at, until uint64
-}
-
-const numbersAtATime = 4096
-
-func (n *numbers) next() uint64 {
-	if n.at == n.until {
-		n.until = n.from.Add(numbersAtATime)
-		n.at = n.until - numbersAtATime
-	}
-	n.at++
-	return n.at
-}
-
 type walkJob struct {
 	// path is the folder, with its trailing separator, and id what its
 	// entries name it by. A folder of a file system that names its files

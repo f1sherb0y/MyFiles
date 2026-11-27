@@ -460,13 +460,88 @@ index 0000000..988a1ac
 +// that knows it will show native UI calls it as it starts, before
 +// mygo.App.Run; calling it is never needed, and does nothing elsewhere.
 +func Prewarm() { prewarm() }
+diff --git a/ui/prewarm_linux.go b/ui/prewarm_linux.go
+new file mode 100644
+index 0000000..07f5eea
+--- /dev/null
++++ b/ui/prewarm_linux.go
+@@ -0,0 +1,69 @@
++//go:build linux && (amd64 || arm64)
++
++package ui
++
++import (
++	"os"
++	"runtime"
++
++	"github.com/ebitengine/purego"
++)
++
++// prewarm has the GPU's driver loaded while the toolkit starts: the first
++// OpenGL context of a process waits for the libraries of the driver, which
++// are large, and for the driver to find its GPU, a tenth of a second of an
++// NVIDIA's. EGL is asked for a display of the GPU itself, which is no
++// window system's and which nothing draws on (EGL_EXT_platform_device),
++// on a thread of its own: the context GDK makes on the main thread later
++// finds the driver there.
++func prewarm() {
++	if os.Getenv("MYGO_GPU") == "0" || os.Getenv("MYGO_PREWARM") == "0" {
++		return
++	}
++	go func() {
++		runtime.LockOSThread()
++		defer runtime.UnlockOSThread()
++		egl, err := purego.Dlopen("libEGL.so.1", purego.RTLD_NOW|purego.RTLD_GLOBAL)
++		if err != nil {
++			return
++		}
++		var (
++			queryString func(dpy uintptr, name int32) uintptr
++			queryDevs   func(max int32, devices *uintptr, n *int32) uint32
++			getDisplay  func(platform uint32, native uintptr, attribs *uintptr) uintptr
++			initialize  func(dpy uintptr, major, minor *int32) uint32
++		)
++		for name, fn := range map[string]any{
++			"eglQueryString": &queryString, "eglGetPlatformDisplay": &getDisplay, "eglInitialize": &initialize,
++		} {
++			sym, err := purego.Dlsym(egl, name)
++			if err != nil || sym == 0 {
++				return
++			}
++			purego.RegisterFunc(fn, sym)
++		}
++		// The extensions of no display load each vendor's library.
++		const extensions = 0x3055
++		if queryString(0, extensions) == 0 {
++			return
++		}
++		sym, err := purego.Dlsym(egl, "eglQueryDevicesEXT")
++		if err != nil || sym == 0 {
++			return
++		}
++		purego.RegisterFunc(&queryDevs, sym)
++		var devices [8]uintptr
++		var n int32
++		if queryDevs(int32(len(devices)), &devices[0], &n) == 0 || n == 0 {
++			return
++		}
++		const platformDevice = 0x313F
++		dpy := getDisplay(platformDevice, devices[0], nil)
++		if dpy == 0 {
++			return
++		}
++		var major, minor int32
++		// Kept: ending it would have the driver let go of what it loaded.
++		initialize(dpy, &major, &minor)
++	}()
++}
 diff --git a/ui/prewarm_other.go b/ui/prewarm_other.go
 new file mode 100644
-index 0000000..49a4d97
+index 0000000..bed063f
 --- /dev/null
 +++ b/ui/prewarm_other.go
 @@ -0,0 +1,5 @@
-+//go:build !windows
++//go:build !windows && !(linux && (amd64 || arm64))
 +
 +package ui
 +

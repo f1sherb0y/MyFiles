@@ -131,7 +131,7 @@ func (t *Tab) where(r *index.Result) string {
 	if f.everywhere || !real(f.origin) {
 		return dir
 	}
-	if len(dir) >= len(f.origin) && strings.EqualFold(dir[:len(f.origin)], f.origin) {
+	if len(dir) >= len(f.origin) && fsys.SameName(dir[:len(f.origin)], f.origin) {
 		return strings.TrimLeft(dir[len(f.origin):], string(filepath.Separator))
 	}
 	return dir
@@ -180,6 +180,8 @@ func parseRules(lines []string) []index.Rule {
 		switch {
 		case strings.HasPrefix(line, `\`) && len(line) > 1 && strings.ContainsRune(`!-+\`, rune(line[1])) && !strings.HasPrefix(line, `\\`):
 			line = line[1:]
+		case strings.HasPrefix(line, "!!"):
+			r.Effect, line = index.Skip, line[2:]
 		case strings.HasPrefix(line, "!"):
 			r.Effect, line = index.Exclude, line[1:]
 		case strings.HasPrefix(line, "++"):
@@ -202,6 +204,8 @@ func formatRules(rules []index.Rule) []string {
 	for i, r := range rules {
 		prefix := ""
 		switch {
+		case r.Effect == index.Skip:
+			prefix = "!!"
 		case r.Effect == index.Exclude:
 			prefix = "!"
 		case r.Effect == index.Low:
@@ -593,7 +597,7 @@ func (a *App) learn(query, path string) {
 	list := all[key]
 	entry := config.Learned{Path: path}
 	for i := range list {
-		if strings.EqualFold(list[i].Path, path) {
+		if fsys.SameName(list[i].Path, path) {
 			entry = list[i]
 			list = append(list[:i], list[i+1:]...)
 			break
@@ -651,7 +655,7 @@ func (a *App) recall(f *finding, found *index.Found, filter search.Filter) strin
 			continue
 		}
 		for i := range found.Results {
-			if strings.EqualFold(found.Results[i].Path, l.Path) {
+			if fsys.SameName(found.Results[i].Path, l.Path) {
 				// Found as it is: nothing to add.
 				return ""
 			}
@@ -690,8 +694,8 @@ func (a *App) learnedResult(path string) (index.Result, bool) {
 
 // within reports whether a path is in a folder, at any depth.
 func within(path, dir string) bool {
-	dir = strings.TrimRight(dir, `\`)
-	return len(path) > len(dir)+1 && strings.EqualFold(path[:len(dir)], dir) && path[len(dir)] == '\\'
+	dir = strings.TrimRight(dir, string(fsys.Sep))
+	return len(path) > len(dir)+1 && fsys.SameName(path[:len(dir)], dir) && path[len(dir)] == fsys.Sep
 }
 
 // isProgram reports a path that names a program or a setting of the
@@ -949,7 +953,7 @@ func (w *Window) searchField(c *ui.Context, t *Tab) {
 		t.everywhere = true
 	}
 	th := c.Theme()
-	hint := locales.SearchEverywhere()
+	hint := wordSearchEverywhere()
 	if !t.everywhere {
 		hint = locales.SearchIn(placeTitle(t.place()))
 	}

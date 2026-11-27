@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
@@ -17,11 +18,17 @@ import (
 // run the system's plain shell: it starts at once, and says where it is.
 func termHarness(t *testing.T) *harness {
 	t.Helper()
+	command := []string{"cmd.exe"}
 	if runtime.GOOS != "windows" {
-		t.Skip("the terminals of these tests run cmd.exe")
+		// A shell that reads no file of the user's, and prompts as cmd does.
+		bash, err := exec.LookPath("bash")
+		if err != nil {
+			t.Skip("the terminals of these tests run bash")
+		}
+		command = []string{"/usr/bin/env", `PS1=\W>`, bash, "--norc", "--noprofile", "-i"}
 	}
 	h := newHarness(t, "workdir/a.txt", "workdir/b.txt", "other/c.txt")
-	h.a.termCommand = []string{"cmd.exe"}
+	h.a.termCommand = command
 	h.w.navigate(h.w.current(), h.path("workdir"), navPush, "")
 	h.settle()
 	return h
@@ -74,7 +81,7 @@ func TestTerminalUnderFolder(t *testing.T) {
 	if folder.searching() || folder.filter != "" {
 		t.Errorf("what was typed in the terminal searched the folder for %q", folder.filter)
 	}
-	if got := term.title(); got != locales.Terminal() && !strings.Contains(strings.ToLower(got), "cmd") {
+	if got := term.title(); got != locales.Terminal() && !strings.Contains(strings.ToLower(got), "cmd") && runtime.GOOS == "windows" {
 		t.Errorf("the terminal's tab is called %q", got)
 	}
 
@@ -106,6 +113,10 @@ func TestTerminalKeysAndTabs(t *testing.T) {
 	}
 	// They went to the shell, on whose line they are now: Escape clears it.
 	h.key(0, ui.KeyEscape)
+	if runtime.GOOS != "windows" {
+		// To bash Escape starts a key of two: this ends it, on an empty line.
+		h.key(ui.Ctrl, ui.KeyU)
+	}
 	if len(h.w.tabs) != 2 || h.w.current() != first || h.w.tabs[folder.ID] != folder || folder.editing {
 		t.Fatalf("the window took a key of the terminal's: %v", h.panes())
 	}

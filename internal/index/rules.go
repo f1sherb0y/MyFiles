@@ -20,6 +20,12 @@ const (
 	Low
 	Normal
 	High
+	// Skip leaves them out of the index itself: where the drive is read
+	// folder by folder, a folder it covers is noted and not read, so that
+	// nothing in it costs time or room. Where it is read from the file
+	// system's own table, and for what is in the index already, it is an
+	// Exclude.
+	Skip
 )
 
 // Rule covers files by a path, a pattern or a regular expression, and
@@ -31,6 +37,11 @@ const (
 //	                          folder and ** across several
 //	/^\./                     a regular expression, of the name or of the
 //	                          path from the drive's root
+//
+// Where paths are written with slashes, these are /mnt/cache, ~/Downloads
+// or $HOME/tmp, build/out and **/obj/**; a rule between slashes is an
+// expression when it has a character of one that no path has (see
+// ruleExpression), and a folder's path else.
 type Rule struct {
 	Pattern string `json:"pattern"`
 	Effect  Effect `json:"effect"`
@@ -43,23 +54,16 @@ type Rule struct {
 // user's files.
 func DefaultRules() []Rule {
 	low := func(p string) Rule { return Rule{Pattern: p, Effect: Low} }
-	return []Rule{
-		{Pattern: "node_modules", Effect: Exclude},
-		low(`%SystemDrive%\Windows.old`),
-		low(`%SystemDrive%\$WINDOWS.~BT`),
-		low(`%SystemDrive%\$Windows.~WS`),
-		low(`%ProgramData%`),
-		low(`%SystemRoot%`),
-		low(`%USERPROFILE%\AppData`),
-		low(`%ProgramW6432%`),
-		low(`%ProgramFiles(x86)%`),
-		low(`build\`),
-		low(`debug\`),
-		low(`target\`),
+	rules := []Rule{{Pattern: "node_modules", Effect: Exclude}}
+	rules = append(rules, systemRules(low)...)
+	return append(rules,
+		low("build"+seps),
+		low("debug"+seps),
+		low("target"+seps),
 		low(`/^\./`),
 		low(`/^~/`),
 		low(`/^\$/`),
-	}
+	)
 }
 
 // Rules are the user's rules, made ready to mark the rows of indexes.
@@ -69,6 +73,13 @@ type Rules struct {
 	// deep are the patterns and expressions that read a file's path from
 	// the drive's root: only folders are asked, what they hold follows.
 	deep []deepRule
+	// The rules that keep folders from being read, and the paths another
+	// rule says something of, which is then not kept from being read by
+	// what the program itself would leave out.
+	skipPaths map[string]bool
+	skipNames []nameRule
+	skipDeep  []deepRule
+	said      map[string]bool
 }
 
 type verdict struct {
@@ -99,55 +110,139 @@ type deepRule struct {
 // NewRules reads the rules. expand turns what a path names by an
 // environment variable into the path, nil for none.
 func NewRules(rules []Rule, expand func(string) string) *Rules {
-	rs := &Rules{}
+	rs := &Rules{skipPaths: map[string]bool{}, said: map[string]bool{}}
 	for _, r := range rules {
-		v := verdict{r.Effect, r.Top && r.Effect == High}
-		p := clean(r.Pattern)
-		if p == "" {
-			continue
-		}
-		if len(p) > 2 && p[0] == '/' && p[len(p)-1] == '/' {
-			body := p[1 : len(p)-1]
-			if prefix, ok := literalPrefix(body); ok {
-				rs.names = append(rs.names, nameRule{prefix: strings.ToLower(prefix), verdict: v})
-				continue
-			}
-			re, err := regexp.Compile("(?i)" + body)
-			if err != nil {
-				continue
-			}
-			rs.names = append(rs.names, nameRule{re: re, verdict: v})
-			rs.deep = append(rs.deep, deepRule{re, v})
-			continue
-		}
-		p = strings.TrimRight(strings.ReplaceAll(p, "/", `\`), `\`)
-		if len(p) == 2 && p[1] == ':' {
-			p += `\`
-		}
-		wild := strings.ContainsAny(strings.TrimPrefix(p, `\\?\`), "*?")
-		switch {
-		case !wild && isFullPath(p):
-			if expand != nil {
-				p = expand(p)
-			}
-			if strings.Contains(p, "%") {
-				// A variable that is not set names no folder.
-				continue
-			}
-			rs.paths = append(rs.paths, pathRule{strings.TrimRight(p, `\`), v})
-		case !strings.Contains(p, `\`):
-			if wild {
-				rs.names = append(rs.names, nameRule{glob: strings.ToLower(p), verdict: v})
+		names, deep, paths := len(rs.names), len(rs.deep), len(rs.paths)
+		rs.add(r, expand)
+		for _, p := range rs.paths[paths:] {
+			if r.Effect == Skip {
+				rs.skipPaths[foldPath(p.path)] = true
 			} else {
-				rs.names = append(rs.names, nameRule{exact: p, verdict: v})
+				rs.said[foldPath(p.path)] = true
 			}
-		default:
-			if re, err := regexp.Compile(globRegexp(p)); err == nil {
-				rs.deep = append(rs.deep, deepRule{re, v})
-			}
+		}
+		if r.Effect == Skip {
+			rs.skipNames = append(rs.skipNames, rs.names[names:]...)
+			rs.skipDeep = append(rs.skipDeep, rs.deep[deep:]...)
 		}
 	}
+	for p := range rs.said {
+		// Said last, or said at all: a folder named to be ordered is one
+		// the user wants read.
+		delete(rs.skipPaths, p)
+	}
 	return rs
+}
+
+// add reads one rule.
+func (rs *Rules) add(r Rule, expand func(string) string) {
+	v := verdict{r.Effect, r.Top && r.Effect == High}
+	if r.Effect == Skip {
+		// Marked as left out too: what was read before the rule was made,
+		// or is read from a table of files, does not show.
+		v.effect = Exclude
+	}
+	p := clean(r.Pattern)
+	if p == "" {
+		return
+	}
+	if len(p) > 2 && p[0] == '/' && p[len(p)-1] == '/' && ruleExpression(p[1:len(p)-1]) {
+		body := p[1 : len(p)-1]
+		if prefix, ok := literalPrefix(body); ok {
+			rs.names = append(rs.names, nameRule{prefix: strings.ToLower(prefix), verdict: v})
+			return
+		}
+		re, err := regexp.Compile("(?i)" + body)
+		if err != nil {
+			return
+		}
+		rs.names = append(rs.names, nameRule{re: re, verdict: v})
+		rs.deep = append(rs.deep, deepRule{re, v})
+		return
+	}
+	p = ruleSeps(p)
+	if trimmed := strings.TrimRight(p, seps); trimmed != "" || sep == '\\' {
+		p = trimmed
+	} else {
+		// The root itself.
+		p = seps
+	}
+	if len(p) == 2 && p[1] == ':' {
+		p += seps
+	}
+	wild := strings.ContainsAny(strings.TrimPrefix(p, `\\?\`), "*?")
+	path, full, ok := "", false, false
+	if !wild {
+		path, full, ok = rulePath(p, expand)
+	}
+	switch {
+	case full:
+		if !ok {
+			return
+		}
+		if trimmed := strings.TrimRight(path, seps); trimmed != "" {
+			path = trimmed
+		}
+		rs.paths = append(rs.paths, pathRule{path, v})
+	case !strings.Contains(p, seps):
+		if wild {
+			rs.names = append(rs.names, nameRule{glob: strings.ToLower(p), verdict: v})
+		} else {
+			rs.names = append(rs.names, nameRule{exact: p, verdict: v})
+		}
+	default:
+		if re, err := regexp.Compile(globRegexp(p)); err == nil {
+			rs.deep = append(rs.deep, deepRule{re, v})
+		}
+	}
+}
+
+// Skips reports whether the rules keep a folder from being read: by its
+// path, by its name, or by its path under the root of its drive, rel.
+// What the program would leave unread by itself, builtin, stays unread
+// unless a rule says something else of that very folder.
+func (rs *Rules) Skips(path, rel string, builtin bool) bool {
+	if rs == nil {
+		return builtin
+	}
+	key := foldPath(path)
+	if rs.skipPaths[key] {
+		return true
+	}
+	if builtin {
+		return !rs.said[key]
+	}
+	if len(rs.skipNames) == 0 && len(rs.skipDeep) == 0 {
+		return false
+	}
+	name := rel
+	if i := strings.LastIndexByte(rel, sep); i >= 0 {
+		name = rel[i+1:]
+	}
+	for i := range rs.skipNames {
+		if rs.skipNames[i].matches([]byte(name)) {
+			return true
+		}
+	}
+	for i := range rs.skipDeep {
+		if rs.skipDeep[i].re.MatchString(rel) {
+			return true
+		}
+	}
+	return false
+}
+
+// matches reports whether a rule of names covers a name.
+func (r *nameRule) matches(name []byte) bool {
+	switch {
+	case r.exact != "":
+		return equalFold(name, r.exact)
+	case r.prefix != "":
+		return len(name) >= len(r.prefix) && equalFold(name[:len(r.prefix)], r.prefix)
+	case r.glob != "":
+		return search.GlobMatch(r.glob, name)
+	}
+	return r.re.Match(name)
 }
 
 // clean takes the spaces and the quotes off a rule as typed.
@@ -159,16 +254,6 @@ func clean(p string) string {
 		}
 	}
 	return p
-}
-
-func isFullPath(p string) bool {
-	switch {
-	case len(p) >= 2 && p[1] == ':' && (p[0]|0x20 >= 'a' && p[0]|0x20 <= 'z'):
-		return true
-	case strings.HasPrefix(p, `\\`), strings.HasPrefix(p, "%"):
-		return true
-	}
-	return false
 }
 
 // literalPrefix reads an expression that only asks for names starting
@@ -204,15 +289,15 @@ func globRegexp(p string) string {
 			b.WriteString(".*")
 			i++
 		case c == '*':
-			b.WriteString(`[^\\]*`)
+			b.WriteString(`[^` + regexp.QuoteMeta(seps) + `]*`)
 		case c == '?':
-			b.WriteString(`[^\\]`)
+			b.WriteString(`[^` + regexp.QuoteMeta(seps) + `]`)
 		default:
 			b.WriteString(regexp.QuoteMeta(string(c)))
 		}
 	}
 	// A folder covers what it holds.
-	b.WriteString(`(\\.*)?$`)
+	b.WriteString(`(` + regexp.QuoteMeta(seps) + `.*)?$`)
 	return b.String()
 }
 
@@ -256,25 +341,9 @@ func (rs *Rules) ownComp(name []byte) uint8 {
 	var c uint8
 	for i := range rs.names {
 		r := &rs.names[i]
-		switch {
-		case r.exact != "":
-			if !equalFold(name, r.exact) {
-				continue
-			}
-		case r.prefix != "":
-			if len(name) < len(r.prefix) || !equalFold(name[:len(r.prefix)], r.prefix) {
-				continue
-			}
-		case r.glob != "":
-			if !search.GlobMatch(r.glob, name) {
-				continue
-			}
-		default:
-			if !r.re.Match(name) {
-				continue
-			}
+		if r.matches(name) {
+			c = addPattern(c, r.verdict)
 		}
-		c = addPattern(c, r.verdict)
 	}
 	return c
 }
@@ -436,8 +505,8 @@ func (v *View) resolveBase(rest string) (Row, bool) {
 	cur := Row(0)
 	for rest != "" {
 		seg := rest
-		if i := strings.IndexByte(rest, '\\'); i >= 0 {
-			seg, rest = rest[:i], strings.TrimLeft(rest[i:], `\`)
+		if i := strings.IndexByte(rest, sep); i >= 0 {
+			seg, rest = rest[:i], strings.TrimLeft(rest[i:], seps)
 		} else {
 			rest = ""
 		}

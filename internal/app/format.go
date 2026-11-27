@@ -143,3 +143,12 @@ func lower(c byte) byte {
 	}
 	return c
 }
+
+// formatTimeFull writes a moment to the second, with its day, as a
+// window of properties tells it: "" for none.
+func formatTimeFull(ns int64) string {
+	if ns == 0 {
+		return ""
+	}
+	return time.Unix(0, ns).Format("2006-01-02 15:04:05")
+}

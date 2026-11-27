@@ -8,7 +8,7 @@ import (
 )
 
 func TestListSpeed(t *testing.T) {
-	for _, dir := range []string{`C:\Windows\System32`, `C:\Windows\WinSxS`, `C:\Windows`, `D:\Code`} {
+	for _, dir := range []string{`C:\Windows\System32`, `C:\Windows\WinSxS`, `C:\Windows`, `D:\Code`, `/usr/bin`, `/usr/lib/x86_64-linux-gnu`, `/usr/share/man/man3`, `/etc`} {
 		if _, err := os.Stat(dir); err != nil {
 			continue
 		}
@@ -30,40 +30,5 @@ func TestListSpeed(t *testing.T) {
 			bestSort = min(bestSort, time.Since(start))
 		}
 		t.Logf("%-24s %6d entries  list %8v  sort %8v  first=%q last=%q", dir, len(l.Entries), best, bestSort, l.Entries[view[0]].Name, l.Entries[view[len(view)-1]].Name)
-	}
-}
-
-func TestSplit(t *testing.T) {
-	for _, tc := range []struct {
-		in   string
-		want []string
-	}{
-		{`C:\`, []string{`C:\`}},
-		{`C:\Users\fish`, []string{`C:\`, `C:\Users`, `C:\Users\fish`}},
-		{`\\srv\share\a\b`, []string{`\\srv\share\`, `\\srv\share\a`, `\\srv\share\a\b`}},
-	} {
-		parts := Split(tc.in)
-		if len(parts) != len(tc.want) {
-			t.Fatalf("%s: %v", tc.in, parts)
-		}
-		for i, p := range parts {
-			if p.Path != tc.want[i] {
-				t.Errorf("%s: part %d is %q, want %q", tc.in, i, p.Path, tc.want[i])
-			}
-		}
-	}
-	for in, want := range map[string]string{
-		`c:/users/fish/`:      `C:\users\fish`,
-		`C:`:                  `C:\`,
-		`C:\a\..\b\.\c`:       `C:\b\c`,
-		`\\?\C:\x`:            `C:\x`,
-		`\\srv\share`:         `\\srv\share\`,
-		`\\?\UNC\srv\share\d`: `\\srv\share\d`,
-		`"relative"`:          ``,
-	} {
-		got, _ := Clean(in)
-		if got != want {
-			t.Errorf("Clean(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

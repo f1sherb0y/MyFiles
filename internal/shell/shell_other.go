@@ -1,70 +1,16 @@
-//go:build !windows
+//go:build !windows && !linux
 
 package shell
+
+// On the platforms the package has not been written for yet everything
+// fails with ErrUnsupported.
 
 import (
 	"image"
 	"os/exec"
-	"sync"
 
 	"myfiles/internal/fsys"
 )
-
-// On the platforms the package has not been written for yet, a worker is
-// a plain goroutine and everything else fails with ErrUnsupported.
-
-// worker runs the functions queued for it in order, on one goroutine.
-type worker struct {
-	q *queue
-}
-
-type queue struct {
-	mu     sync.Mutex
-	wake   sync.Cond
-	fns    []func()
-	closed bool
-}
-
-func newWorker() worker {
-	q := &queue{}
-	q.wake.L = &q.mu
-	go q.loop()
-	return worker{q}
-}
-
-func (w worker) do(fn func()) {
-	w.q.mu.Lock()
-	defer w.q.mu.Unlock()
-	if !w.q.closed {
-		w.q.fns = append(w.q.fns, fn)
-		w.q.wake.Signal()
-	}
-}
-
-func (w worker) close() {
-	w.q.mu.Lock()
-	defer w.q.mu.Unlock()
-	w.q.closed = true
-	w.q.wake.Signal()
-}
-
-func (q *queue) loop() {
-	for {
-		q.mu.Lock()
-		for len(q.fns) == 0 && !q.closed {
-			q.wake.Wait()
-		}
-		fns := q.fns
-		q.fns = nil
-		q.mu.Unlock()
-		if len(fns) == 0 {
-			return
-		}
-		for _, fn := range fns {
-			fn()
-		}
-	}
-}
 
 func icon(path string, attr fsys.Attr, px int, byType bool) (*image.RGBA, error) {
 	return nil, ErrUnsupported
@@ -143,11 +89,25 @@ func setDefaultFileManager(exe string, d Default) error { return ErrUnsupported 
 
 // There is no marker of a cut on the clipboard, and no sound to turn off.
 
-const cutFormat = ""
+func cutMarks([]string, bool) []Mark { return nil }
 
-func cutData(cut bool) []byte { return nil }
+func cutFormats() []string { return nil }
 
-func isCut(data []byte) bool { return false }
+func wasCut(func(string) []byte) bool { return false }
+
+const hasContextMenu, hasProperties = false, false
+
+func describe(string) (Details, error) { return Details{}, ErrUnsupported }
+
+func measure(string, <-chan struct{}, func(int, int64)) (int, int64) { return 0, 0 }
+
+func serve(Requests) func() { return func() {} }
+
+func warm() {}
+
+const hasBackground = false
+
+func setAutostart(string, bool) error { return ErrUnsupported }
 
 func quiet() {}
 

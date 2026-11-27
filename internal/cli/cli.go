@@ -67,6 +67,14 @@ type Command struct {
 	// Debug names things to do once the window shows, for the same
 	// scripts.
 	Debug []string
+	// Service starts the program to answer other programs that ask the
+	// system's file manager to show something, with no window until one
+	// asks.
+	Service bool
+	// Background starts the program with no window, to stay ready for
+	// the ones asked for later, where the settings have it stay; Quit
+	// ends the instance that runs.
+	Background, Quit bool
 	// Ephemeral runs an instance of its own that reads no session and
 	// writes neither settings nor session: for tests of the built app.
 	Ephemeral bool
@@ -86,20 +94,14 @@ Options:
       --select <path>     open the folder of path and choose it there
       --split <right|down> put the paths after the first in a pane beside it
       --set-default       make MyFiles the default file manager, and exit
-      --unset-default     give folders back to Explorer, and exit
+      --unset-default     give folders back to the system's file manager, and exit
       --bench <file>      time entering the folders listed in file, and exit
       --bench-out <file>  write the timings there as JSON
       --bench-rounds <n>  enter each folder n times (default 5)
   -v, --version           print the version
       --licenses          print association-code license notices
   -h, --help              print this help
-
-The arguments of Windows' explorer.exe work too:
-  /select,<path>          open the folder of path and choose it there
-  /root,<path>  /e,<path> open the folder
-  /n  /separate           open a new window
-  shell:Downloads, ::{20D04FE0-3AEA-1069-A2D8-08002B30309D}, file:///C:/...
-`
+` + usageMore
 
 // Parse reads the arguments after the program's name. cwd is the directory
 // relative paths are in. Paths are made absolute and clean, but not looked
@@ -188,6 +190,12 @@ func Parse(args []string, cwd string) (*Command, error) {
 			cmd.Screenshot = v
 		case "--ephemeral":
 			cmd.Ephemeral = true
+		case "--file-manager-service":
+			cmd.Service = true
+		case "--background":
+			cmd.Background = true
+		case "--quit":
+			cmd.Quit = true
 		case "--debug":
 			v, err := take()
 			if err != nil {
@@ -196,7 +204,7 @@ func Parse(args []string, cwd string) (*Command, error) {
 			cmd.Debug = append(cmd.Debug, v)
 		default:
 			switch {
-			case strings.HasPrefix(arg, "/") && explorerSwitch(arg):
+			case explorerArgs && strings.HasPrefix(arg, "/") && explorerSwitch(arg):
 				selecting = cmd.explorer(arg, cwd)
 			case arg == "-Embedding" || arg == "-embedding":
 				// What COM passes a server it starts: nothing to open.
@@ -329,13 +337,7 @@ func Locate(arg, cwd string) (string, locKind) {
 		if err != nil {
 			return "", locNone
 		}
-		p := u.Path
-		if u.Host != "" && !strings.EqualFold(u.Host, "localhost") {
-			p = `\\` + u.Host + p
-		} else if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
-			p = p[1:]
-		}
-		arg = p
+		arg = fileURLPath(u.Host, u.Path)
 	case strings.HasPrefix(lower, "shell:"):
 		name := arg[len("shell:"):]
 		if strings.HasPrefix(name, "::") {
@@ -356,6 +358,11 @@ func Locate(arg, cwd string) (string, locKind) {
 		arg = fsys.Join(base, tail)
 	case strings.HasPrefix(arg, "::"):
 		return locateCLSID(arg)
+	case strings.HasPrefix(lower, "trash:"):
+		// What the desktops' file managers call it.
+		return shell.RecycleBin, locPath
+	case strings.HasPrefix(lower, "computer:"):
+		return fsys.Computer, locPath
 	case strings.Contains(lower, "://"):
 		return "", locDelegate
 	}
